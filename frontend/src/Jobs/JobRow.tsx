@@ -95,7 +95,11 @@ export default function JobRow({
         {job.name}
       </Link>
     ),
-    type,
+    type:
+      job.jobType === 'removeWrongSeriesDownloads' &&
+      !job.cleanupOptions?.confirmEnabled
+        ? `${type} · ${translate('JobCleanupPreviewOnly')}`
+        : type,
     apps: (
       <Link
         className={styles.apps}

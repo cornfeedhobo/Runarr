@@ -4,7 +4,7 @@ import styles from './LoadingMessage.css';
 const messages = [
   'Loading humorous message... Please Wait',
   'I could\'ve been a cron job',
-  'I could\'ve been faster in Python',
+  'I could\'ve been faster in Python'
 ];
 
 let message = null;

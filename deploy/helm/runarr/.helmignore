@@ -1,0 +1,13 @@
+*.secret.yaml
+secrets/
+.kube/
+kubeconfig*
+*.key
+*.crt
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+.git/
+.vscode/
+.idea/

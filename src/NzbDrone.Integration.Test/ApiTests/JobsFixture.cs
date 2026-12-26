@@ -17,6 +17,138 @@ namespace NzbDrone.Integration.Test.ApiTests
     [TestFixture]
     public class JobsFixture : IntegrationTest
     {
+        [Test]
+        public async Task cleanup_keeps_unidentified_items_and_records_both_triggers()
+        {
+            await using var server = WebApplication.CreateBuilder().Build();
+            var requests = new ConcurrentQueue<string>();
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            server.Run(async context =>
+            {
+                var request = context.Request;
+                requests.Enqueue(request.Method + " " + request.Path);
+                if (request.Path == "/api/v3/system/status")
+                {
+                    await context.Response.WriteAsJsonAsync(new { version = "9.0.0" });
+                    return;
+                }
+
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                var row = new { id = 2, title = "/private/test-secret", status = "completed", trackedDownloadState = "importBlocked", downloadId = "ambiguous" };
+                await context.Response.WriteAsJsonAsync(new { page = 1, pageSize = 100, totalRecords = 1, records = new[] { row } });
+            });
+            server.Urls.Add("http://127.0.0.1:0");
+            await server.StartAsync();
+            using var client = new HttpClient { BaseAddress = new Uri(RootUrl + "api/v1/") };
+            client.DefaultRequestHeaders.Add("X-Api-Key", ApiKey);
+            var created = await client.PostAsJsonAsync("applications", new
+            {
+                name = "Cleanup Sonarr",
+                implementation = "Sonarr",
+                configContract = "SonarrSettings",
+                fields = new[] { new { name = "baseUrl", value = server.Urls.Single() }, new { name = "apiKey", value = "test-secret" } }
+            });
+            var appId = (int)(await created.Content.ReadFromJsonAsync<JsonNode>())["id"];
+            var body = new { name = "Wrong series", jobType = "removeWrongSeriesDownloads", applicationIds = new[] { appId }, intervalMinutes = 1 };
+            (await client.PostAsJsonAsync("jobs", body with { applicationIds = new[] { appId, appId } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            var job = await client.PostAsJsonAsync("jobs", body);
+            job.EnsureSuccessStatusCode();
+            var id = (int)(await job.Content.ReadFromJsonAsync<JsonNode>())["id"];
+            var path = $"jobs/{id}";
+            var original = await client.GetFromJsonAsync<JsonNode>(path);
+            ((bool)original["cleanupOptions"]["confirmEnabled"]).Should().BeFalse();
+            var options = new { removalMethod = "changeCategory", blocklistMethod = "blocklistAndSearch", confirmEnabled = true };
+            var edit = new { body.name, body.jobType, body.applicationIds, body.intervalMinutes, cleanupOptions = options };
+            (await client.PutAsJsonAsync(path, edit with { cleanupOptions = options with { removalMethod = "typo" } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await client.PutAsJsonAsync(path, edit)).EnsureSuccessStatusCode();
+            requests.Should().Equal("GET /api/v3/system/status");
+            try
+            {
+                (await client.PostAsync(path + "/run", null)).StatusCode.Should().Be(HttpStatusCode.Accepted);
+                (await client.PostAsync(path + "/run", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+            }
+            finally
+            {
+                release.TrySetResult();
+            }
+
+            var result = await WaitForResult(client, path);
+            ((int)result["latestAttempt"]["cleanup"]["kept"]).Should().Be(1);
+            WaitForCompletion(() => requests.Count >= 3, 95000);
+            (await WaitForResult(client, path))["state"].ToString().Should().Be("succeeded");
+            var page = await client.GetFromJsonAsync<JsonNode>($"jobs/history?jobId={id}");
+            var rows = page["records"].AsArray();
+            rows.Select(r => (string)r["trigger"]).Should().Equal("scheduled", "manual");
+            foreach (var row in rows)
+            {
+                row["cleanup"].Should().BeNull();
+                var detail = await client.GetFromJsonAsync<JsonNode>($"jobs/history/{row["id"]}");
+                detail.ToString().Should().NotContain("/private").And.NotContain("test-secret");
+                detail["cleanup"]["items"][0]["outcome"].ToString().Should().Be("kept");
+                var recorded = detail["cleanup"]["options"];
+                ((bool)recorded["confirmEnabled"]).Should().BeTrue();
+                ((string)recorded["removalMethod"]).Should().Be("changeCategory");
+                ((string)recorded["blocklistMethod"]).Should().Be("blocklistAndSearch");
+            }
+
+            requests.Should().Equal("GET /api/v3/system/status", "GET /api/v3/queue", "GET /api/v3/queue");
+            (await client.DeleteAsync(path)).EnsureSuccessStatusCode();
+            (await client.DeleteAsync($"applications/{appId}")).EnsureSuccessStatusCode();
+        }
+
+        [Test]
+        public async Task verifier_key_cannot_move_with_masked_edits()
+        {
+            await using var server = WebApplication.CreateBuilder().Build();
+            server.Run(c => c.Response.WriteAsJsonAsync(new { version = "9.0.0" }));
+            server.Urls.Add("http://127.0.0.1:0");
+            await server.StartAsync();
+            using var client = new HttpClient { BaseAddress = new Uri(RootUrl + "api/v1/") };
+            client.DefaultRequestHeaders.Add("X-Api-Key", ApiKey);
+            var created = await client.PostAsJsonAsync("applications", new
+            {
+                name = "Verifier",
+                implementation = "Sonarr",
+                configContract = "SonarrSettings",
+                fields = new[]
+                {
+                    new { name = "baseUrl", value = server.Urls.Single() },
+                    new { name = "apiKey", value = "test-secret" },
+                    new { name = "nzbDavClientName", value = "dav" },
+                    new { name = "nzbDavBaseUrl", value = "https://dav" },
+                    new { name = "nzbDavApiKey", value = "private-key" }
+                }
+            });
+            created.EnsureSuccessStatusCode();
+            var saved = await created.Content.ReadFromJsonAsync<JsonObject>();
+            var path = $"applications/{saved["id"]}";
+            var fields = saved["fields"].AsArray();
+            var verifier = fields.Where(f => ((string)f["name"]).StartsWith("nzbDav", StringComparison.Ordinal)).ToArray();
+            verifier.Should().HaveCount(3);
+            saved.ToString().Should().NotContain("private-key");
+            (await client.PutAsJsonAsync(path, saved)).EnsureSuccessStatusCode();
+            verifier[1]["value"] = "https://changed";
+            (await client.PutAsJsonAsync(path + "?forceSave=true", saved)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            saved["configContract"] = "sonarrsettings";
+            (await client.PutAsJsonAsync(path + "?forceSave=true", saved)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            saved["configContract"] = "SonarrSettings";
+            fields.Remove(verifier[2]);
+            (await client.PutAsJsonAsync(path, saved)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            fields.Remove(verifier[0]);
+            fields.Remove(verifier[1]);
+            (await client.PutAsJsonAsync(path, saved)).EnsureSuccessStatusCode();
+            (await client.GetStringAsync(path)).Should().Contain("https://dav");
+            foreach (var field in verifier)
+            {
+                field["value"] = "";
+                fields.Add(field);
+            }
+
+            (await client.PutAsJsonAsync(path, saved)).EnsureSuccessStatusCode();
+            (await client.GetStringAsync(path)).Should().NotContain("https://dav");
+            (await client.DeleteAsync(path)).EnsureSuccessStatusCode();
+        }
+
         [TestCase("Sonarr", "includeUnknownSeriesItems")]
         [TestCase("Radarr", "includeUnknownMovieItems")]
         public async Task scan_saved_app_without_writes(string provider, string flag)

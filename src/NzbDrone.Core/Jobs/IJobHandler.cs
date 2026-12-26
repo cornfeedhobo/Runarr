@@ -13,9 +13,11 @@ namespace NzbDrone.Core.Jobs
         JobType Type { get; }
     }
 
+    public record AppJobContext(HashSet<(string Client, string Id)> Attempted, Func<bool> Current, CleanupOptions CleanupOptions = null);
+
     public interface IAppJobHandler : IJobHandler
     {
-        Task Execute(IApplicationSettings app, AppEvidence result, CancellationToken token);
+        Task Execute(IApplicationSettings app, AppEvidence result, AppJobContext context, CancellationToken token);
     }
 
     public interface IRunJobHandler : IJobHandler

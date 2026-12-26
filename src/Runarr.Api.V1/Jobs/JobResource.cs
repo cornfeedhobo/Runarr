@@ -18,6 +18,8 @@ namespace Runarr.Api.V1.Jobs
         public string SearchScope { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? ConcurrentSearches { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public CleanupOptions CleanupOptions { get; set; }
     }
 
     public record JobApplication(int Id, string Name);
@@ -45,6 +47,7 @@ namespace Runarr.Api.V1.Jobs
             IntervalMinutes = job.IntervalMinutes,
             SearchScope = job.SearchScope,
             ConcurrentSearches = job.ConcurrentSearches,
+            CleanupOptions = job.CleanupOptions,
             NextDueUtc = job.IsBusy() ? JobSchedule.Next(job, DateTime.UtcNow) : job.NextDueUtc,
             State = job.State,
             LatestAttempt = latest

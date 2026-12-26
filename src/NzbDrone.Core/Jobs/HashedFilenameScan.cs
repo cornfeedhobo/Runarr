@@ -27,7 +27,7 @@ namespace NzbDrone.Core.Jobs
             return stem.Length is 32 or 40 or 64 && stem.All(char.IsAsciiHexDigit);
         }
 
-        public async Task Execute(IApplicationSettings app, AppEvidence attempt, CancellationToken token)
+        public async Task Execute(IApplicationSettings app, AppEvidence attempt, AppJobContext context, CancellationToken token)
         {
             var downloads = await _reader.Queue(app, token);
             var findings = new List<Finding>();

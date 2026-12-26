@@ -36,6 +36,7 @@ namespace NzbDrone.Core.Jobs
         public DateTime ServerTime { get; set; }
         [JsonIgnore]
         public AppEvidence Evidence { get; set; }
+        public CleanupEvidence Cleanup => Evidence?.Cleanup;
         public SearchEvidence Search => Evidence?.Search;
         public Counts Counts => Evidence?.Counts;
         public List<Finding> Findings => Evidence?.Findings;
@@ -87,6 +88,7 @@ namespace NzbDrone.Core.Jobs
                     var result = apps.Count == 1 ? attempt : new ApplicationResult();
                     result.ApplicationId = app.ApplicationId;
                     result.ApplicationName = app.ApplicationName;
+                    result.Cleanup = app.Evidence?.Cleanup;
                     result.Search = app.Evidence?.Search;
                     result.Reason = app.Evidence?.Reason;
                     result.Counts = app.Evidence?.Counts;

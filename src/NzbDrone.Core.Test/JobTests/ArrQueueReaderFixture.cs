@@ -44,7 +44,7 @@ namespace NzbDrone.Core.Test.JobTests
                 ? new SonarrSettings { BaseUrl = "https://localhost/prefix/", ApiKey = "secret" }
                 : new RadarrSettings { BaseUrl = "https://localhost/prefix/", ApiKey = "secret" };
             var attempt = new AppEvidence();
-            await Scan.Execute(settings, attempt, CancellationToken.None);
+            await Scan.Execute(settings, attempt, null, CancellationToken.None);
             return attempt;
         }
     }

@@ -11,13 +11,25 @@ namespace NzbDrone.Core.Test.JobTests
 {
     public class JobHistoryRepositoryFixture : DbTest<JobHistoryRepository, JobRun>
     {
-        [TestCase(1)]
-        [TestCase(2)]
-        public void search_evidence_survives_job_changes_without_scan_counts(int count)
+        [Test]
+        public void cleanup_round_trips_without_scan_counts()
+        {
+            var evidence = new AppEvidence { Cleanup = new CleanupEvidence([new CleanupItem("1", "release", "client", "kept", "ambiguous")]) };
+            var copy = System.Text.Json.JsonSerializer.Deserialize<AppEvidence>(System.Text.Json.JsonSerializer.Serialize(evidence));
+            copy.Cleanup.Kept.Should().Be(1);
+            copy.Counts.Should().BeNull();
+            System.Text.Json.JsonSerializer.Deserialize<AppEvidence>("{}").Cleanup.Should().BeNull();
+        }
+
+        [TestCase(1, Job.SearchType)]
+        [TestCase(2, Job.SearchType)]
+        [TestCase(1, RemoveWrongSeriesDownloads.TypeId)]
+        [TestCase(2, RemoveWrongSeriesDownloads.TypeId)]
+        public void evidence_survives_job_changes_without_scan_counts(int count, string type)
         {
             var now = DateTime.UtcNow;
             var jobs = Mocker.Resolve<JobRepository>();
-            var job = jobs.Insert(new Job { Name = "Find", JobType = Job.SearchType, ApplicationIds = Enumerable.Range(7, count).ToList() });
+            var job = jobs.Insert(new Job { Name = "Find", JobType = type, ApplicationIds = Enumerable.Range(7, count).ToList() });
             job.State = JobState.Waiting;
             var run = new JobRun { JobId = job.Id, JobType = job.JobType, JobName = job.Name, Trigger = "manual", State = job.State };
             var apps = Enumerable.Range(0, count).Select(i => new JobRunApp { ApplicationId = i + 7, Ordinal = i, State = JobState.Waiting }).ToList();
@@ -26,7 +38,9 @@ namespace NzbDrone.Core.Test.JobTests
             {
                 job.State = run.State = app.State = JobState.Running;
                 jobs.Checkpoint(job, run, app).Should().BeTrue();
-                app.Evidence = new AppEvidence { Search = new SearchEvidence("noMissing") };
+                app.Evidence = type == Job.SearchType
+                    ? new AppEvidence { Search = new SearchEvidence("noMissing") }
+                    : new AppEvidence { Cleanup = new CleanupEvidence([new CleanupItem(app.Ordinal.ToString(), "Title", "Client", "kept", "ambiguous")]) };
                 app.State = JobState.Succeeded;
                 if (app == apps.Last())
                 {
@@ -40,11 +54,21 @@ namespace NzbDrone.Core.Test.JobTests
             job.JobType = HashedFilenameScan.TypeId;
             jobs.TrySave(job).Should().BeTrue();
             var latest = Subject.Latest([job.Id], now)[job.Id];
-            latest.JobType.Should().Be(Job.SearchType);
+            latest.JobType.Should().Be(type);
             latest.Counts.Should().BeNull();
-            (count == 1 ? latest.Search : latest.Results[1].Search).Outcome.Should().Be("noMissing");
+            var last = count == 1 ? latest : latest.Results[1];
             var detail = Subject.Detail(Subject.Page(job.Id, 1, false, now).Records.First().Id, now);
-            detail.Search.Outcome.Should().Be("noMissing");
+            if (type == Job.SearchType)
+            {
+                last.Search.Outcome.Should().Be("noMissing");
+                detail.Search.Outcome.Should().Be("noMissing");
+            }
+            else
+            {
+                last.Cleanup.Items.Single().Reference.Should().Be((count - 1).ToString());
+                detail.Cleanup.Items.Single().Reference.Should().Be("0");
+            }
+
             detail.Counts.Should().BeNull();
             Subject.Detail(detail.Id, now.AddDays(30)).Should().BeNull();
         }

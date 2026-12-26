@@ -167,6 +167,7 @@ function Jobs() {
         intervalMinutes,
         searchScope: job.searchScope,
         concurrentSearches: job.concurrentSearches,
+        cleanupOptions: job.cleanupOptions,
       });
     },
     [setEditing]

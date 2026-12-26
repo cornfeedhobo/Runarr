@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using NLog;
 using NzbDrone.Common.TPL;
 using NzbDrone.Core.Applications;
+using NzbDrone.Core.Applications.Sonarr;
 using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.Lifecycle;
 using NzbDrone.Core.Messaging.Events;
@@ -197,6 +198,7 @@ namespace NzbDrone.Core.Jobs
                 return;
             }
 
+            var attempted = new HashSet<(string Client, string Id)>();
             foreach (var result in apps)
             {
                 result.State = JobState.Running;
@@ -210,7 +212,18 @@ namespace NzbDrone.Core.Jobs
                 try
                 {
                     var app = _service.Target(result.ApplicationId.Value, handler.Type) ?? throw new ScanException("missingTarget");
-                    await ((IAppJobHandler)handler).Execute((IApplicationSettings)app.Settings, evidence, _stop.Token);
+                    bool Current()
+                    {
+                        var definition = _service.Get(job.Id);
+                        return definition.JobType == job.JobType && definition.CleanupOptions == job.CleanupOptions && definition.ApplicationIds.Contains(app.Id) &&
+                            app.Settings is SonarrSettings saved && _service.Target(app.Id, handler.Type)?.Settings is SonarrSettings current &&
+                            current.BaseUrl == saved.BaseUrl && current.ApiKey == saved.ApiKey &&
+                            current.AuthUsername == saved.AuthUsername && current.AuthPassword == saved.AuthPassword &&
+                            current.NzbDavClientName == saved.NzbDavClientName && current.NzbDavBaseUrl == saved.NzbDavBaseUrl &&
+                            current.NzbDavApiKey == saved.NzbDavApiKey;
+                    }
+
+                    await ((IAppJobHandler)handler).Execute((IApplicationSettings)app.Settings, evidence, new AppJobContext(attempted, Current, job.CleanupOptions), _stop.Token);
                 }
                 catch (OperationCanceledException) when (_stop.IsCancellationRequested)
                 {
@@ -232,8 +245,10 @@ namespace NzbDrone.Core.Jobs
 
                 var now = DateTime.UtcNow;
                 result.Evidence = evidence;
-                result.State = evidence.Counts == null ? JobState.Failed :
-                    evidence.Counts.Unchecked > 0 ? JobState.Partial : JobState.Succeeded;
+                result.State = evidence.Cleanup is { } cleanup
+                    ? (cleanup.Failed + cleanup.Unconfirmed > 0 || evidence.Reason != null ? JobState.Partial : JobState.Succeeded)
+                    : evidence.Counts == null ? JobState.Failed :
+                        evidence.Counts.Unchecked > 0 ? JobState.Partial : JobState.Succeeded;
                 result.FinishedAt = now;
                 if (result == apps[^1])
                 {

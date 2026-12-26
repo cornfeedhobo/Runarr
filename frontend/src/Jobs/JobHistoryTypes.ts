@@ -34,8 +34,44 @@ interface Download {
   reason: string;
 }
 
+export interface CleanupOptions {
+  removalMethod: string;
+  blocklistMethod: string;
+  confirmEnabled: boolean;
+}
+
+interface CleanupShow {
+  title: string;
+  tvdbId: number;
+  tvmazeId?: number;
+}
+
+interface CleanupItem extends Download {
+  client: string;
+  intended?: CleanupShow;
+  alternative?: CleanupShow;
+  episodes?: {
+    season: number;
+    number: number;
+    title: string;
+    intendedTitle?: string;
+  }[];
+  outcome: 'removed' | 'cleared' | 'kept' | 'failed' | 'unconfirmed';
+  sonarr: string;
+  downloader: string;
+}
+
 export interface HistoryDetail extends HistoryRow {
   serverTime: string;
+  cleanup?: {
+    options?: CleanupOptions;
+    cleared: number;
+    removed: number;
+    kept: number;
+    failed: number;
+    unconfirmed: number;
+    items: CleanupItem[];
+  };
   search?: {
     outcome: string;
     target?: {

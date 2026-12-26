@@ -19,6 +19,9 @@ namespace NzbDrone.Integration.Test.ApiTests
             (await client.GetAsync(path + "/1")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
             client.DefaultRequestHeaders.Add("X-Api-Key", ApiKey);
             var types = await client.GetFromJsonAsync<JsonArray>("jobs/types");
+            var cleanup = System.Linq.Enumerable.Single(types, t => (string)t["id"] == "removeWrongSeriesDownloads");
+            cleanup["nameKey"].ToString().Should().Be("JobRemoveWrongSeriesDownloads");
+            cleanup["implementations"].AsArray().ToJsonString().Should().Be("[\"Sonarr\"]");
             var search = System.Linq.Enumerable.Single(types, t => (string)t["id"] == "searchMissing");
             search["nameKey"].ToString().Should().Be("JobSearchMissing");
             search["implementations"].AsArray().ToJsonString().Should().Contain("Radarr").And.Contain("Sonarr");

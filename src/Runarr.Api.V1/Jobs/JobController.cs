@@ -87,7 +87,7 @@ namespace Runarr.Api.V1.Jobs
                 type ??= HashedFilenameScan.TypeId;
             }
 
-            return _jobs.Save(id, settings.Name, type, ids, settings.IntervalMinutes, settings.SearchScope, settings.ConcurrentSearches);
+            return _jobs.Save(id, settings.Name, type, ids, settings.IntervalMinutes, settings.SearchScope, settings.ConcurrentSearches, settings.CleanupOptions);
         }
 
         [HttpDelete("{id:int}")]

@@ -15,6 +15,12 @@ namespace NzbDrone.Core.Jobs
         Interrupted
     }
 
+    public record CleanupOptions(string RemovalMethod = "removeFromClient", string BlocklistMethod = "doNotBlocklist", bool ConfirmEnabled = false) : IEmbeddedDocument
+    {
+        public bool IsValid() => RemovalMethod is "removeFromClient" or "changeCategory" or "ignore" &&
+            BlocklistMethod is "doNotBlocklist" or "blocklistAndSearch" or "blocklistOnly";
+    }
+
     public class Job : ModelBase
     {
         public const string SearchType = "searchMissing";
@@ -22,6 +28,7 @@ namespace NzbDrone.Core.Jobs
 
         public string SearchScope { get; set; }
         public bool? ConcurrentSearches { get; set; }
+        public CleanupOptions CleanupOptions { get; set; }
 
         public string Name { get; set; }
         public string JobType { get; set; } = HashedFilenameScan.TypeId;

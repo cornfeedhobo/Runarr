@@ -3,6 +3,7 @@ using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Applications;
 using NzbDrone.Core.Applications.Radarr;
+using NzbDrone.Core.Applications.Sonarr;
 using NzbDrone.Core.Jobs;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Test.Framework;
@@ -11,6 +12,28 @@ namespace NzbDrone.Core.Test.JobTests
 {
     public class JobRepositoryFixture : DbTest<JobRepository, Job>
     {
+        [Test]
+        public void cleanup_options_are_validated_and_cleared_on_type_changes()
+        {
+            var apps = Mocker.GetMock<IApplicationsRepository>();
+            var sonarr = new ApplicationDefinition
+            {
+                Id = 1, Implementation = "Sonarr", Settings = new SonarrSettings { ApiKey = "key" }
+            };
+            apps.Setup(a => a.All()).Returns([sonarr]);
+            var service = new JobService(Subject, apps.Object, Mocker.GetMock<IEventAggregator>().Object, [new RemoveWrongSeriesDownloads(null), new HashedFilenameScan(null)]);
+            const string cleanup = RemoveWrongSeriesDownloads.TypeId;
+            var job = service.Save(null, "Cleanup", cleanup, [1], null);
+            Subject.Get(job.Id).CleanupOptions.Should().Be(new CleanupOptions());
+            var options = new CleanupOptions("ignore", "blocklistOnly", true);
+            service.Save(job.Id, "Cleanup", cleanup, [1], null, cleanupOptions: options);
+            Assert.Throws<FluentValidation.ValidationException>(() => service.Save(job.Id, "Bad", cleanup, [1], null, cleanupOptions: new CleanupOptions("other")));
+            Assert.Throws<FluentValidation.ValidationException>(() => service.Save(job.Id, "Bad", cleanup, [1], null, cleanupOptions: new CleanupOptions(BlocklistMethod: "other")));
+            Subject.Get(job.Id).CleanupOptions.Should().Be(options);
+            service.Save(job.Id, "Scan", "hashedFilenames", [1], null);
+            Subject.Get(job.Id).CleanupOptions.Should().BeNull();
+        }
+
         [Test]
         public void search_defaults_edits_and_scan_conversion()
         {

@@ -2489,6 +2489,9 @@
       "ApplicationResult": {
         "type": "object",
         "properties": {
+          "cleanup": {
+            "$ref": "#/components/schemas/CleanupEvidence"
+          },
           "search": {
             "$ref": "#/components/schemas/SearchEvidence"
           },
@@ -2593,6 +2596,152 @@
           "disabled"
         ],
         "type": "string"
+      },
+      "CleanupEpisode": {
+        "type": "object",
+        "properties": {
+          "season": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "intendedTitle": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "CleanupEvidence": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CleanupItem"
+            },
+            "nullable": true
+          },
+          "options": {
+            "$ref": "#/components/schemas/CleanupOptions"
+          },
+          "cleared": {
+            "type": "integer",
+            "format": "int32",
+            "readOnly": true
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int32",
+            "readOnly": true
+          },
+          "kept": {
+            "type": "integer",
+            "format": "int32",
+            "readOnly": true
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "readOnly": true
+          },
+          "unconfirmed": {
+            "type": "integer",
+            "format": "int32",
+            "readOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "CleanupItem": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "client": {
+            "type": "string",
+            "nullable": true
+          },
+          "outcome": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "sonarr": {
+            "type": "string",
+            "nullable": true
+          },
+          "downloader": {
+            "type": "string",
+            "nullable": true
+          },
+          "intended": {
+            "$ref": "#/components/schemas/CleanupShow"
+          },
+          "alternative": {
+            "$ref": "#/components/schemas/CleanupShow"
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CleanupEpisode"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "CleanupOptions": {
+        "type": "object",
+        "properties": {
+          "removalMethod": {
+            "type": "string",
+            "nullable": true
+          },
+          "blocklistMethod": {
+            "type": "string",
+            "nullable": true
+          },
+          "confirmEnabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CleanupShow": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "tvdbId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tvmazeId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
       },
       "Command": {
         "type": "object",
@@ -3195,6 +3344,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "cleanup": {
+            "$ref": "#/components/schemas/CleanupEvidence"
+          },
           "search": {
             "$ref": "#/components/schemas/SearchEvidence"
           },
@@ -3392,6 +3544,9 @@
             "type": "boolean",
             "nullable": true
           },
+          "cleanupOptions": {
+            "$ref": "#/components/schemas/CleanupOptions"
+          },
           "applications": {
             "type": "array",
             "items": {
@@ -3460,6 +3615,9 @@
           "concurrentSearches": {
             "type": "boolean",
             "nullable": true
+          },
+          "cleanupOptions": {
+            "$ref": "#/components/schemas/CleanupOptions"
           }
         },
         "additionalProperties": false
@@ -3504,6 +3662,9 @@
       "LatestAttempt": {
         "type": "object",
         "properties": {
+          "cleanup": {
+            "$ref": "#/components/schemas/CleanupEvidence"
+          },
           "search": {
             "$ref": "#/components/schemas/SearchEvidence"
           },

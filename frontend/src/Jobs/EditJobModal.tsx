@@ -14,7 +14,14 @@ import { icons, kinds, sizes } from 'Helpers/Props';
 import Application from 'typings/Application';
 import translate from 'Utilities/String/translate';
 import JobApplicationPicker from './JobApplicationPicker';
+import { CleanupOptions } from './JobHistoryTypes';
 import styles from './Jobs.css';
+
+const defaultCleanup: CleanupOptions = {
+  removalMethod: 'removeFromClient',
+  blocklistMethod: 'doNotBlocklist',
+  confirmEnabled: false,
+};
 
 export interface JobType {
   id: string;
@@ -32,6 +39,7 @@ export interface JobSettings {
   intervalText?: string;
   searchScope?: string;
   concurrentSearches?: boolean;
+  cleanupOptions?: CleanupOptions;
 }
 
 interface Props {
@@ -65,6 +73,18 @@ export default function EditJobModal({
     concurrentSearches = false,
   } = job;
   const search = jobType === 'searchMissing';
+  const cleanupOptions =
+    jobType === 'removeWrongSeriesDownloads'
+      ? job.cleanupOptions ?? defaultCleanup
+      : undefined;
+  const changeCleanup = useCallback(
+    ({ name, value }: { name: string; value: string | boolean }) =>
+      onDraft({
+        ...job,
+        cleanupOptions: { ...defaultCleanup, ...cleanupOptions, [name]: value },
+      }),
+    [job, cleanupOptions, onDraft]
+  );
   const intervalText = job.intervalText ?? String(job.intervalMinutes ?? '');
   const type = types.find((item) => item.id === jobType);
   const compatible = apps.filter((app) =>
@@ -113,6 +133,7 @@ export default function EditJobModal({
         onDraft({
           ...job,
           jobType: value,
+          cleanupOptions: undefined,
           searchScope: value === 'searchMissing' ? 'onePerProvider' : undefined,
           concurrentSearches: value === 'searchMissing' ? false : undefined,
           name:
@@ -133,6 +154,7 @@ export default function EditJobModal({
           name,
           applicationIds,
           ...(search && { searchScope, concurrentSearches }),
+          cleanupOptions,
           intervalMinutes: intervalText ? Number(intervalText) : null,
         });
     },
@@ -146,6 +168,7 @@ export default function EditJobModal({
       applicationIds,
       intervalText,
       search,
+      cleanupOptions,
       searchScope,
       concurrentSearches,
     ]
@@ -196,6 +219,30 @@ export default function EditJobModal({
                 </h3>
                 <p id="jobDescription">{translate(type.descriptionKey)}</p>
                 {search && <p>{translate('JobSearchScopeHelp')}</p>}
+                {cleanupOptions && (
+                  <>
+                    <p>
+                      {translate(
+                        cleanupOptions.confirmEnabled
+                          ? 'JobCleanupEnabledHelp'
+                          : 'JobCleanupPreviewHelp'
+                      )}
+                    </p>
+                    {cleanupOptions.removalMethod === 'changeCategory' && (
+                      <p>{translate('JobCleanupCategoryHelp')}</p>
+                    )}
+                    {cleanupOptions.blocklistMethod !== 'doNotBlocklist' && (
+                      <p>
+                        {translate(
+                          cleanupOptions.blocklistMethod ===
+                            'blocklistAndSearch'
+                            ? 'JobCleanupSearchHelp'
+                            : 'JobCleanupBlocklistHelp'
+                        )}
+                      </p>
+                    )}
+                  </>
+                )}
                 <div>
                   {translate('JobWorksWith')}{' '}
                   {type.implementations.map((app) => (
@@ -264,6 +311,57 @@ export default function EditJobModal({
                     value={concurrentSearches}
                     helpText={translate('JobConcurrentSearches')}
                     onChange={changeConcurrency}
+                  />
+                </>
+              )}
+              {cleanupOptions && (
+                <>
+                  <label className={styles.field}>
+                    <span>{translate('JobRemovalMethod')}</span>
+                    <SelectInput
+                      name="removalMethod"
+                      value={cleanupOptions.removalMethod}
+                      values={[
+                        {
+                          key: 'removeFromClient',
+                          value: translate('JobCleanupRemoveFromClient'),
+                        },
+                        {
+                          key: 'changeCategory',
+                          value: translate('JobCleanupChangeCategory'),
+                        },
+                        { key: 'ignore', value: translate('JobCleanupIgnore') },
+                      ]}
+                      onChange={changeCleanup}
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    <span>{translate('JobBlocklistRelease')}</span>
+                    <SelectInput
+                      name="blocklistMethod"
+                      value={cleanupOptions.blocklistMethod}
+                      values={[
+                        {
+                          key: 'doNotBlocklist',
+                          value: translate('JobCleanupDoNotBlocklist'),
+                        },
+                        {
+                          key: 'blocklistAndSearch',
+                          value: translate('JobCleanupBlocklistAndSearch'),
+                        },
+                        {
+                          key: 'blocklistOnly',
+                          value: translate('JobCleanupBlocklistOnly'),
+                        },
+                      ]}
+                      onChange={changeCleanup}
+                    />
+                  </label>
+                  <CheckInput
+                    name="confirmEnabled"
+                    value={cleanupOptions.confirmEnabled}
+                    helpText={translate('JobConfirmEnabled')}
+                    onChange={changeCleanup}
                   />
                 </>
               )}

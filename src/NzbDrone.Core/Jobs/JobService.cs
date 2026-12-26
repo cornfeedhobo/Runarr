@@ -70,7 +70,7 @@ namespace NzbDrone.Core.Jobs
             return job;
         }
 
-        public Job Save(int? id, string name, string type, List<int> applicationIds, int? intervalMinutes, string searchScope = null, bool? concurrentSearches = null)
+        public Job Save(int? id, string name, string type, List<int> applicationIds, int? intervalMinutes, string searchScope = null, bool? concurrentSearches = null, CleanupOptions cleanupOptions = null)
         {
             var job = id.HasValue ? Get(id.Value) : new Job();
             if (string.IsNullOrWhiteSpace(name))
@@ -81,6 +81,11 @@ namespace NzbDrone.Core.Jobs
             if (type == Job.SearchType && !Job.IsSearchScope(searchScope ?? Job.DefaultScope))
             {
                 throw new ValidationException(new[] { new ValidationFailure("SearchScope", "Select a supported search scope") });
+            }
+
+            if (type == RemoveWrongSeriesDownloads.TypeId && cleanupOptions?.IsValid() == false)
+            {
+                throw new ValidationException(new[] { new ValidationFailure("CleanupOptions", "Select a supported removal method and blocklist option.") });
             }
 
             var targets = Targets(type);
@@ -101,6 +106,7 @@ namespace NzbDrone.Core.Jobs
             job.JobType = type;
             job.SearchScope = type == Job.SearchType ? searchScope ?? Job.DefaultScope : null;
             job.ConcurrentSearches = type == Job.SearchType ? concurrentSearches ?? false : null;
+            job.CleanupOptions = type == RemoveWrongSeriesDownloads.TypeId ? cleanupOptions ?? new CleanupOptions() : null;
             job.ApplicationIds = applicationIds;
             if (id == null)
             {

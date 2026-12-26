@@ -17,6 +17,15 @@ namespace NzbDrone.Core.Applications.Sonarr
         [FieldDefinition(4, Label = "ApplicationAuthPassword", HelpText = "ApplicationAuthPasswordHelpText", Type = FieldType.Password, Privacy = PrivacyLevel.Password, Advanced = true)]
         public string AuthPassword { get; set; }
 
+        [FieldDefinition(5, Label = "NzbDavClientName", HelpText = "NzbDavClientNameHelp", Advanced = true)]
+        public string NzbDavClientName { get; set; }
+
+        [FieldDefinition(6, Label = "NzbDavBaseUrl", HelpText = "NzbDavBaseUrlHelp", Advanced = true)]
+        public string NzbDavBaseUrl { get; set; }
+
+        [FieldDefinition(7, Label = "NzbDavApiKey", HelpText = "NzbDavApiKeyHelp", Privacy = PrivacyLevel.ApiKey, Type = FieldType.Password, Advanced = true)]
+        public string NzbDavApiKey { get; set; }
+
         public NzbDroneValidationResult Validate()
         {
             return ApplicationSettingsValidator.Validate(this);

@@ -43,7 +43,7 @@ namespace NzbDrone.Core.Jobs
         {
             const string sql = """
                 UPDATE "Jobs" SET "Name" = @Name, "JobType" = @JobType, "ApplicationIds" = @ApplicationIds,
-                    "SearchScope" = @SearchScope, "ConcurrentSearches" = @ConcurrentSearches,
+                    "SearchScope" = @SearchScope, "ConcurrentSearches" = @ConcurrentSearches, "CleanupOptions" = @CleanupOptions,
                     "IntervalMinutes" = @IntervalMinutes, "NextDueUtc" = @NextDueUtc,
                     "State" = @State, "Revision" = "Revision" + 1
                 WHERE "Id" = @Id AND "Revision" = @Revision

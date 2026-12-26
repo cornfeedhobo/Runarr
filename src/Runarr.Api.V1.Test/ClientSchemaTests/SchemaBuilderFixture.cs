@@ -3,6 +3,7 @@ using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Annotations;
+using NzbDrone.Core.Applications.Sonarr;
 using NzbDrone.Core.Localization;
 using NzbDrone.Test.Common;
 using Runarr.Http.ClientSchema;
@@ -20,6 +21,16 @@ namespace NzbDrone.Api.Test.ClientSchemaTests
                 .Returns<string, Dictionary<string, object>>((s, d) => s);
 
             SchemaBuilder.Initialize(Mocker.Container);
+        }
+
+        [Test]
+        public void verifier_key_is_private()
+        {
+            var settings = new SonarrSettings { NzbDavBaseUrl = "https://dav", NzbDavClientName = "dav", NzbDavApiKey = "secret" };
+            var fields = SchemaBuilder.ToSchema(settings);
+            fields.Find(f => f.Name == "nzbDavApiKey").Value.Should().Be("********");
+            var copy = (SonarrSettings)SchemaBuilder.ReadFromSchema(fields, typeof(SonarrSettings), settings);
+            copy.NzbDavApiKey.Should().Be("secret");
         }
 
         [Test]

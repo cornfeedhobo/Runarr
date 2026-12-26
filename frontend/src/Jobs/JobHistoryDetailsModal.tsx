@@ -22,6 +22,9 @@ interface Props {
 function jobTypeName(type: string) {
   if (type === 'hashedFilenames') return translate('JobHashedFilenameScan');
   if (type === 'searchMissing') return translate('JobSearchMissing');
+  if (type === 'removeWrongSeriesDownloads') {
+    return translate('JobRemoveWrongSeriesDownloads');
+  }
   return type;
 }
 

@@ -73,6 +73,61 @@ namespace NzbDrone.Automation.Test
             WaitForJob("Manual only");
         }
 
+        private void ConfigureCleanup()
+        {
+            Click("Add Job");
+            var type = new SelectElement(_page.Find(By.Name("jobType")));
+            type.SelectByValue("searchMissing");
+            type.SelectByValue("removeWrongSeriesDownloads");
+            driver.FindElements(By.Name("searchScope")).Should().BeEmpty();
+            _page.Find(By.Name("confirmEnabled")).Selected.Should().BeFalse();
+            var removal = new SelectElement(_page.Find(By.Name("removalMethod")));
+            var blocklist = new SelectElement(_page.Find(By.Name("blocklistMethod")));
+            removal.SelectedOption.Text.Should().Be("Remove from Download Client");
+            blocklist.SelectedOption.Text.Should().Be("Do not Blocklist");
+            removal.SelectByValue("ignore");
+            blocklist.SelectByValue("blocklistOnly");
+            _page.Find(By.Id("jobDescription")).Text.Should().Contain("delete downloaded files").And.Contain("TVmaze").And.Contain("NZBdav");
+            _page.Find(By.Id("appSummary")).SendKeys(Keys.Space);
+            _page.Find(By.XPath("//label[contains(.,'Test Sonarr')]")).Click();
+            driver.FindElements(By.XPath("//label[contains(.,'Test Radarr')]")).Should().BeEmpty();
+            Click("Save");
+            WaitForJob("Preview only");
+            Click("Run Now");
+            CheckReport("1 kept", 1);
+            _page.Find(By.CssSelector("tbody a[aria-label='History']")).Click();
+            Click("History Details");
+            var summary = _page.Find(By.CssSelector("[role='dialog'] summary"));
+            summary.SendKeys(Keys.Space);
+            _page.Find(By.CssSelector("[role='dialog']")).Text.Should().Contain("Preview only").And.Contain("Ignore Download").And.Contain("Blocklist Only");
+            var original = driver.Manage().Window.Size;
+            try
+            {
+                driver.Manage().Window.Size = new System.Drawing.Size(375, 850);
+                _page.Find(By.CssSelector("[role='dialog']")).Text.Should().Contain("Downloader — Not attempted");
+                driver.ExecuteScript("const d = document.querySelector('[role=dialog]'); return d.scrollWidth <= d.clientWidth").Should().Be(true);
+            }
+            finally
+            {
+                driver.Manage().Window.Size = original;
+            }
+
+            Click("Close");
+            _page.JobsNavIcon.Click();
+            WaitForJob("Manual only");
+            Click("Edit Job");
+            new SelectElement(_page.Find(By.Name("removalMethod"))).SelectedOption.Text.Should().Be("Ignore Download");
+            new SelectElement(_page.Find(By.Name("blocklistMethod"))).SelectedOption.Text.Should().Be("Blocklist Only");
+            _page.Find(By.Name("confirmEnabled")).SendKeys(Keys.Space);
+            Click("Save");
+            _page.Find(By.XPath("//tr[not(contains(.,'Preview only')) and contains(.,'Remove wrong-series downloads')]"));
+            Click("Edit Job");
+            _page.Find(By.Name("confirmEnabled")).Selected.Should().BeTrue();
+            Click("Delete");
+            _page.Find(By.XPath("//button[normalize-space()='Cancel']/following-sibling::button[normalize-space()='Delete']")).Click();
+            _page.Find(By.XPath("//*[text()='No jobs yet.']"));
+        }
+
         private void ConfigureSearch()
         {
             var original = driver.Manage().Window.Size;
@@ -118,22 +173,22 @@ namespace NzbDrone.Automation.Test
         {
             await using var app = WebApplication.CreateBuilder().Build();
             app.Urls.Add("http://127.0.0.1:0");
-            app.MapGet("/api/v3/system/status", () => Results.Ok(new { version = "9.1.0" }));
+            app.MapGet("/base/api/v3/system/status", () => Results.Ok(new { version = "9.1.0" }));
             var mode = "empty";
-            app.MapGet("/api/v3/queue", () => mode switch
+            app.MapGet("/base/api/v3/queue", () => mode switch
             {
                 "empty" => Results.Ok(new { page = 1, pageSize = 100, totalRecords = 0, records = Array.Empty<object>() }),
                 "failed" => Results.Unauthorized(),
                 _ => Results.Ok(new { page = 1, pageSize = 100, totalRecords = 1, records = new[] { new { id = 1, status = "completed", trackedDownloadState = "importBlocked", downloadId = "pack" } } })
             });
-            app.MapGet("/api/v3/manualimport", () => Results.Ok(Array.Empty<object>()));
+            app.MapGet("/base/api/v3/manualimport", () => Results.Ok(Array.Empty<object>()));
             var searches = new System.Collections.Concurrent.ConcurrentQueue<string>();
-            app.MapGet("/api/v3/wanted/missing", () => Results.Ok(new
+            app.MapGet("/base/api/v3/wanted/missing", () => Results.Ok(new
             {
                 page = 1, pageSize = 100, totalRecords = 1,
                 records = new[] { new { id = 42, tmdbId = 12, title = "Movie", monitored = true, isAvailable = true } }
             }));
-            app.MapGet("/api/v3/series", () => Results.Ok(new[]
+            app.MapGet("/base/api/v3/series", () => Results.Ok(new[]
             {
                 new
                 {
@@ -142,7 +197,7 @@ namespace NzbDrone.Automation.Test
                 }
             }));
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            app.MapPost("/api/v3/command", async (HttpContext context) =>
+            app.MapPost("/base/api/v3/command", async (HttpContext context) =>
             {
                 var body = await context.Request.ReadFromJsonAsync<JsonNode>();
                 searches.Enqueue((string)body["name"]);
@@ -156,12 +211,20 @@ namespace NzbDrone.Automation.Test
             client.DefaultRequestHeaders.Add("X-Api-Key", _runner.ApiKey);
             async Task<int> Connect(string provider)
             {
+                var fields = new[] { new { name = "baseUrl", value = app.Urls.Single() + "/base" }, new { name = "apiKey", value = "dummy" } }.ToList();
+                if (provider == "Sonarr")
+                {
+                    fields.Add(new { name = "nzbDavClientName", value = "dav" });
+                    fields.Add(new { name = "nzbDavBaseUrl", value = app.Urls.Single() + "/dav" });
+                    fields.Add(new { name = "nzbDavApiKey", value = "private-key" });
+                }
+
                 var response = await client.PostAsJsonAsync("applications", new
                 {
                     name = "Test " + provider,
                     implementation = provider,
                     configContract = provider + "Settings",
-                    fields = new[] { new { name = "baseUrl", value = app.Urls.Single() }, new { name = "apiKey", value = "dummy" } }
+                    fields
                 });
                 response.EnsureSuccessStatusCode();
                 return (int)(await response.Content.ReadFromJsonAsync<JsonNode>())["id"];
@@ -171,7 +234,17 @@ namespace NzbDrone.Automation.Test
             var otherId = await Connect("Radarr");
             try
             {
-                driver.Navigate().Refresh();
+                driver.Navigate().GoToUrl($"http://localhost:{_runner.Port}/settings/applications");
+                _page.Find(By.XPath("//div[text()='Test Sonarr']/ancestor::div[button][1]/button")).Click();
+                _page.Find(By.CssSelector("[title='Advanced settings hidden, click to show']")).Click();
+                var key = _page.Find(By.Name("nzbDavApiKey"));
+                key.GetDomProperty("type").Should().Be("password");
+                key.GetDomProperty("value").Should().Be("********");
+                Click("Cancel");
+                _page.JobsNavIcon.Click();
+                mode = "partial";
+                ConfigureCleanup();
+                mode = "empty";
                 ConfigureSearch();
                 searches.Should().BeEmpty();
                 Click("Run Now");

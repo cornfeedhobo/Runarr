@@ -20,6 +20,18 @@ namespace NzbDrone.Core.Test.Applications
     [TestFixture]
     public class ApplicationConnectionFixture
     {
+        [TestCase(null, null, null, true)]
+        [TestCase("client", "https://dav/prefix", "key", true)]
+        [TestCase("client", "https://dav", null, false)]
+        [TestCase(null, "https://dav", "key", false)]
+        [TestCase("client", "https://user@dav", "key", false)]
+        [TestCase("client", "https://dav?token=x", "key", false)]
+        public void verifier_binding(string name, string url, string key, bool valid)
+        {
+            var settings = new SonarrSettings { ApiKey = "secret", NzbDavClientName = name, NzbDavBaseUrl = url, NzbDavApiKey = key };
+            settings.Validate().IsValid.Should().Be(valid);
+        }
+
         [TestCase(typeof(Sonarr), "/api/v3/system/status")]
         [TestCase(typeof(Radarr), "/api/v3/system/status")]
         [TestCase(typeof(Whisparr), "/api/v3/system/status")]

@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'Components/Link/Link';
 import translate from 'Utilities/String/translate';
 import { HistoryDetail } from './JobHistoryTypes';
 
@@ -6,7 +7,107 @@ function explanation(reason: string) {
   return translate(`Job${reason[0].toUpperCase()}${reason.slice(1)}`);
 }
 
+function cleanupLabel(code: string) {
+  return translate(`JobCleanup${code[0].toUpperCase()}${code.slice(1)}`);
+}
+
 export default function JobResult({ run }: { run: HistoryDetail }) {
+  if (run.jobType === 'removeWrongSeriesDownloads') {
+    const { cleanup, reason, state } = run;
+    if (!cleanup) {
+      if (state === 'interrupted') {
+        return <p>{translate('JobCleanupInterrupted')}</p>;
+      }
+
+      return <p>{reason ? explanation(reason) : translate('JobNoEvidence')}</p>;
+    }
+
+    const { items, options, ...counts } = cleanup;
+    return (
+      <div>
+        {options && (
+          <p>
+            {!options.confirmEnabled && (
+              <strong>
+                {translate('JobCleanupPreviewCount', {
+                  count: items.filter((item) => item.reason === 'preview')
+                    .length,
+                })}
+                {' · '}
+              </strong>
+            )}
+            {cleanupLabel(options.removalMethod)} ·{' '}
+            {cleanupLabel(options.blocklistMethod)}
+          </p>
+        )}
+        <p>
+          {translate(
+            options && options.removalMethod !== 'removeFromClient'
+              ? 'JobCleanupQueueReport'
+              : 'JobCleanupReport',
+            counts
+          )}
+        </p>
+        {reason && <p>{explanation(reason)}</p>}
+        {items.map((item, index) => (
+          <details key={index}>
+            <summary>
+              {cleanupLabel(item.outcome)} · {item.title}
+            </summary>
+            <p>
+              {item.client} · {item.reference}
+            </p>
+            {item.intended && (
+              <p>
+                {translate('JobCleanupIntended', { show: item.intended.title })}
+              </p>
+            )}
+            {item.alternative && (
+              <p>
+                {translate('JobCleanupAlternative', {
+                  show: item.alternative.title,
+                })}
+              </p>
+            )}
+            {item.episodes?.map((episode, i) => (
+              <p key={i}>
+                {translate('JobCleanupEpisode', {
+                  season: episode.season,
+                  number: episode.number,
+                  title: episode.title,
+                })}
+                {episode.intendedTitle && (
+                  <>
+                    {' '}
+                    ·{' '}
+                    {translate('JobCleanupIntended', {
+                      show: episode.intendedTitle,
+                    })}
+                  </>
+                )}
+              </p>
+            ))}
+            <p>{cleanupLabel(item.reason)}</p>
+            <p>
+              {translate('JobCleanupSides', {
+                sonarr: cleanupLabel(item.sonarr),
+                downloader: cleanupLabel(item.downloader),
+              })}
+            </p>
+          </details>
+        ))}
+        {items.length > 0 && (
+          <p>
+            <Link to="https://www.tvmaze.com/">
+              {translate('JobCleanupSource')}
+            </Link>{' '}
+            <Link to="https://www.tvmaze.com/api#licensing">CC BY-SA</Link>
+          </p>
+        )}
+      </div>
+    );
+  }
+
   if (run.jobType === 'searchMissing') {
     const { search, reason, state } = run;
     const target = search?.target;
