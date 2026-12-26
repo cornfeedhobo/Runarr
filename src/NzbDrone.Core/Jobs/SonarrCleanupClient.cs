@@ -30,6 +30,11 @@ namespace NzbDrone.Core.Jobs
     internal sealed class SonarrCleanupClient(IHttpClient client, SonarrSettings app) : ArrReader(client)
     {
         private record Root(string Path);
+        private const string Series = "Sonarr GET /api/v3/series";
+        private const string Roots = "Sonarr GET /api/v3/rootfolder";
+        private const string EpisodeList = "Sonarr GET /api/v3/episode";
+        private const string Candidates = "Sonarr GET /api/v3/manualimport";
+        private const string Removal = "Sonarr DELETE /api/v3/queue/{id}";
 
         public static IEnumerable<BlockedRow[]> Transfers(List<BlockedRow> rows) => rows
             .GroupBy(r => (r.DownloadClient, r.DownloadId, Missing: string.IsNullOrWhiteSpace(r.DownloadId) || string.IsNullOrWhiteSpace(r.DownloadClient) ? r.Id : 0))
@@ -41,13 +46,17 @@ namespace NzbDrone.Core.Jobs
 
         public async Task<(CleanupSeries[] Shows, string[] Paths)> Library(CancellationToken token)
         {
-            var series = await Read<CleanupSeries[]>(Request(app, "series"), token);
-            var roots = await Read<Root[]>(Request(app, "rootfolder"), token);
-            if (roots.Length == 0 || roots.Any(r => string.IsNullOrWhiteSpace(r?.Path)) ||
-                series.Any(s => s == null || s.Id <= 0 || string.IsNullOrWhiteSpace(s.Path)) ||
+            var series = await Read<CleanupSeries[]>(Request(app, "series"), token, Series);
+            if (series.Any(s => s == null || s.Id <= 0 || string.IsNullOrWhiteSpace(s.Path)) ||
                 series.DistinctBy(s => s.Id).Count() != series.Length)
             {
-                throw new ScanException("incompleteLibrary");
+                throw new ScanException("incompleteLibrary", Series);
+            }
+
+            var roots = await Read<Root[]>(Request(app, "rootfolder"), token, Roots);
+            if (roots.Length == 0 || roots.Any(r => string.IsNullOrWhiteSpace(r?.Path)))
+            {
+                throw new ScanException("incompleteLibrary", Roots);
             }
 
             return (series, roots.Select(r => r.Path).Concat(series.Select(s => s.Path)).ToArray());
@@ -55,12 +64,12 @@ namespace NzbDrone.Core.Jobs
 
         public async Task<SonarrEpisode[]> Episodes(int seriesId, CancellationToken token)
         {
-            var episodes = await Read<SonarrEpisode[]>(Request(app, "episode").AddQueryParam("seriesId", seriesId), token);
+            var episodes = await Read<SonarrEpisode[]>(Request(app, "episode").AddQueryParam("seriesId", seriesId), token, EpisodeList);
             if (episodes.Length == 0 || episodes.Any(e => e == null || e.Id <= 0 || e.SeriesId != seriesId ||
                 e.SeasonNumber == null || e.EpisodeNumber == null || string.IsNullOrWhiteSpace(e.Title)) ||
                 episodes.DistinctBy(e => e.Id).Count() != episodes.Length)
             {
-                throw new ScanException("incompleteLibrary");
+                throw new ScanException("incompleteLibrary", EpisodeList);
             }
 
             return episodes;
@@ -69,10 +78,10 @@ namespace NzbDrone.Core.Jobs
         public async Task<PreviewFile[]> Preview(string id, CancellationToken token)
         {
             var request = Request(app, "manualimport").AddQueryParam("downloadId", id).AddQueryParam("filterExistingFiles", "false");
-            var files = await Read<PreviewFile[]>(request, token);
+            var files = await Read<PreviewFile[]>(request, token, Candidates);
             if (files.Any(f => f == null || string.IsNullOrWhiteSpace(f.Path) || f.Size <= 0 || (f.DownloadId != null && f.DownloadId != id)))
             {
-                throw new ScanException("incompleteCandidates");
+                throw new ScanException("incompleteCandidates", Candidates);
             }
 
             return files.OrderBy(f => f.Path, StringComparer.Ordinal).ToArray();
@@ -118,7 +127,7 @@ namespace NzbDrone.Core.Jobs
                     !folder.StartsWith(other, StringComparison.Ordinal));
         }
 
-        public async Task<string> Remove(int rowId, CleanupOptions options, CancellationToken token)
+        public async Task<(string Outcome, CleanupFailure Failure)> Remove(int rowId, CleanupOptions options, CancellationToken token)
         {
             if (!options.ConfirmEnabled || !options.IsValid())
             {
@@ -135,24 +144,22 @@ namespace NzbDrone.Core.Jobs
             try
             {
                 var reply = await Client.ExecuteAsync(request);
-                if (reply.HasHttpRedirect || (int)reply.StatusCode is (>= 300 and < 400) or 404)
+                var status = (int)reply.StatusCode;
+                var outcome = status switch
                 {
-                    return "conflict";
-                }
-
-                return (int)reply.StatusCode switch
-                {
+                    _ when reply.HasHttpRedirect => "conflict",
                     >= 200 and < 300 => "accepted",
+                    (>= 300 and < 400) or 404 => "conflict",
                     400 or 401 or 403 or 405 or 422 => "rejected",
                     _ => "unknown"
                 };
+                return (outcome, outcome == "accepted" ? null : new CleanupFailure(Removal, "httpError", status));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // Sonarr may have deleted data before the response was lost.
+                return ("unknown", CleanupFailure.From(ex, Removal));
             }
-
-            return "unknown";
         }
     }
 }

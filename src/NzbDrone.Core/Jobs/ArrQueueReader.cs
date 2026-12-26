@@ -14,9 +14,14 @@ namespace NzbDrone.Core.Jobs
 {
     public class ScanException : Exception
     {
-        public ScanException(string reason)
+        public string Endpoint { get; }
+        public int? StatusCode { get; }
+
+        public ScanException(string reason, string endpoint = null, int? statusCode = null)
             : base(reason)
         {
+            Endpoint = endpoint;
+            StatusCode = statusCode;
         }
     }
 
@@ -54,7 +59,7 @@ namespace NzbDrone.Core.Jobs
             return request;
         }
 
-        protected async Task<T> Read<T>(HttpRequestBuilder builder, CancellationToken token)
+        protected async Task<T> Read<T>(HttpRequestBuilder builder, CancellationToken token, string endpoint = null)
             where T : class
         {
             token.ThrowIfCancellationRequested();
@@ -65,27 +70,27 @@ namespace NzbDrone.Core.Jobs
                 token.ThrowIfCancellationRequested();
                 if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
-                    throw new ScanException("credentialsRejected");
+                    throw new ScanException("credentialsRejected", endpoint, (int)response.StatusCode);
                 }
 
                 if (response.StatusCode != HttpStatusCode.OK || response.HasHttpRedirect)
                 {
-                    throw new ScanException("invalidResponse");
+                    throw new ScanException("invalidResponse", endpoint, (int)response.StatusCode);
                 }
 
-                return JsonSerializer.Deserialize<T>(response.Content, JsonSerializerOptions.Web) ?? throw new ScanException("invalidResponse");
+                return JsonSerializer.Deserialize<T>(response.Content, JsonSerializerOptions.Web) ?? throw new ScanException("invalidResponse", endpoint);
             }
             catch (Exception ex) when (ex is JsonException or WebException { Status: WebExceptionStatus.ReceiveFailure or WebExceptionStatus.ProtocolError })
             {
-                throw new ScanException("invalidResponse");
+                throw new ScanException("invalidResponse", endpoint);
             }
             catch (Exception ex) when (!token.IsCancellationRequested && ex is TimeoutException or OperationCanceledException or WebException { Status: WebExceptionStatus.Timeout })
             {
-                throw new ScanException("timeout");
+                throw new ScanException("timeout", endpoint);
             }
             catch (Exception ex) when (ex is WebException or HttpRequestException)
             {
-                throw new ScanException("unreachable");
+                throw new ScanException("unreachable", endpoint, (int?)(ex as HttpRequestException)?.StatusCode);
             }
         }
 

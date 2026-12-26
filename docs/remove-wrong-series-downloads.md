@@ -176,11 +176,38 @@ validate this key. Preview a qualifying transfer to exercise the check.
 
 ## Interpret History
 
+Open **History Details** for each app. Check the evaluation count before
+deciding that nothing matched. **Evaluated** counts transfers for which
+Runarr reached a decision about the series. Transfers skipped before
+matching, such as mixed packs or unsafe outputs, can be **Kept** without
+being evaluated. **Attempted** counts cleanup requests, including requests
+that failed or lost their response. Preview runs never attempt cleanup.
+
+For example, a failed shared request can produce this report.
+
+> **Evaluation failed for this app.** Sonarr GET /api/v3/rootfolder · HTTP 403
+> Forbidden. Check API permissions and network policies.
+>
+> 0 of 35 transfers evaluated. No cleanup actions were attempted.
+
+Here the queue was readable, but Runarr could not check the library
+boundaries. The 35 transfers share one failure. Check that Runarr can read
+the named route, then repeat the preview. If the initial queue request
+itself failed, the total is unknown. A successful empty queue reports zero
+transfers.
+
+A failure that affects just one transfer appears beside that transfer.
+For example, a timeout on `TVmaze GET /search/shows` leaves the affected
+transfer in place. Check DNS and HTTPS access from Runarr to
+`api.tvmaze.com`. Older reports retain their original results and cannot
+recover an endpoint or HTTP status that was never recorded.
+
 | Outcome | What to check |
 | --- | --- |
 | Removed | The transfer disappeared from Sonarr and from NZBdav's queue and history. This verifies the entries. Runarr does not inspect physical file deletion. |
 | Cleared from queue | Sonarr accepted Ignore Download or Change Category and the transfer left its queue. Check the client for a requested category change. |
 | Kept | Expand the item for the preview result, conflicting evidence, unsafe output, unsupported category or changed transfer. No action was sent. |
+| Not evaluated | An app-wide failure stopped evaluation. Check the request shown above the list. |
 | Failed | Check the reason and both system states. A lookup may have failed before dispatch, Sonarr may have rejected the request, or an entry may still be present. |
 | Unconfirmed | Runarr could not establish the final outcome. Compare Sonarr's queue with the downloader's active queue and history using the transfer reference. |
 
@@ -219,4 +246,8 @@ Use `doNotBlocklist`, `blocklistAndSearch` or `blocklistOnly` for
 The [History detail response](index.html#api) stores the settings used for
 that run in `cleanup.options`. Inspect `cleanup.items` for each transfer's
 `reason`, `sonarr` and `downloader` states. Editing the job leaves older
-reports unchanged.
+reports unchanged. The `cleanup.failure` object describes a shared failure.
+Individual failures appear under `cleanup.items[].failure` or
+`cleanup.items[].verificationFailure` for a failed downloader recheck.
+Each includes a reason, a fixed endpoint label when known and an HTTP
+status code when available.

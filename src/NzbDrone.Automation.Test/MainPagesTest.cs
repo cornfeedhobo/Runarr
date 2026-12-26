@@ -54,13 +54,18 @@ namespace NzbDrone.Automation.Test
             new WebDriverWait(driver, TimeSpan.FromSeconds(10)).Until(d => d.FindElement(By.CssSelector("tbody tr")).Text.Contains(text));
         }
 
-        private void CheckReport(string expected, int count)
+        private void CheckReport(string expected, int count, params string[] alsoExpected)
         {
             _page.Find(By.CssSelector("tbody a[aria-label='History']")).Click();
             var wait = new WebDriverWait(driver, TimeSpan.FromSeconds(15));
             wait.Until(d => d.FindElements(By.CssSelector("tbody tr[data-result]")).Count == count);
             Click("History Details");
             wait.Until(d => d.FindElement(By.CssSelector("[role='dialog']")).Text.Contains(expected));
+            foreach (var text in alsoExpected)
+            {
+                _page.Find(By.CssSelector("[role='dialog']")).Text.Should().Contain(text);
+            }
+
             if (expected != NoMatches)
             {
                 _page.Find(By.CssSelector("[role='dialog']")).Text.Should().NotContain(NoMatches);
@@ -73,7 +78,7 @@ namespace NzbDrone.Automation.Test
             WaitForJob("Manual only");
         }
 
-        private void ConfigureCleanup()
+        private void ConfigureCleanup(Action denyRootFolders)
         {
             Click("Add Job");
             var type = new SelectElement(_page.Find(By.Name("jobType")));
@@ -115,6 +120,9 @@ namespace NzbDrone.Automation.Test
             Click("Close");
             _page.JobsNavIcon.Click();
             WaitForJob("Manual only");
+            denyRootFolders();
+            Click("Run Now");
+            CheckReport("HTTP 403", 2, "Sonarr GET /api/v3/rootfolder", "0 of 1 transfers evaluated", "No cleanup actions were attempted", "Not evaluated");
             Click("Edit Job");
             new SelectElement(_page.Find(By.Name("removalMethod"))).SelectedOption.Text.Should().Be("Ignore Download");
             new SelectElement(_page.Find(By.Name("blocklistMethod"))).SelectedOption.Text.Should().Be("Blocklist Only");
@@ -179,8 +187,22 @@ namespace NzbDrone.Automation.Test
             {
                 "empty" => Results.Ok(new { page = 1, pageSize = 100, totalRecords = 0, records = Array.Empty<object>() }),
                 "failed" => Results.Unauthorized(),
+                "rootDenied" => Results.Ok(new
+                {
+                    page = 1, pageSize = 100, totalRecords = 1,
+                    records = new[]
+                    {
+                        new
+                        {
+                            id = 1, status = "completed", trackedDownloadState = "importBlocked", downloadId = "pack",
+                            downloadClient = "client", title = "Show", size = 100, seriesId = 81, episodeId = 2, seasonNumber = 1,
+                            episode = new { id = 2, seriesId = 81, seasonNumber = 1 }
+                        }
+                    }
+                }),
                 _ => Results.Ok(new { page = 1, pageSize = 100, totalRecords = 1, records = new[] { new { id = 1, status = "completed", trackedDownloadState = "importBlocked", downloadId = "pack" } } })
             });
+            app.MapGet("/base/api/v3/rootfolder", () => Results.StatusCode(403));
             app.MapGet("/base/api/v3/manualimport", () => Results.Ok(Array.Empty<object>()));
             var searches = new System.Collections.Concurrent.ConcurrentQueue<string>();
             app.MapGet("/base/api/v3/wanted/missing", () => Results.Ok(new
@@ -192,7 +214,7 @@ namespace NzbDrone.Automation.Test
             {
                 new
                 {
-                    id = 81, tvdbId = 99, title = "Show", monitored = true,
+                    id = 81, tvdbId = 99, title = "Show", path = "/tv/Show", monitored = true,
                     seasons = new[] { new { seasonNumber = 0, monitored = true, statistics = new { episodeCount = 1, episodeFileCount = 0 } } }
                 }
             }));
@@ -243,7 +265,7 @@ namespace NzbDrone.Automation.Test
                 Click("Cancel");
                 _page.JobsNavIcon.Click();
                 mode = "partial";
-                ConfigureCleanup();
+                ConfigureCleanup(() => mode = "rootDenied");
                 mode = "empty";
                 ConfigureSearch();
                 searches.Should().BeEmpty();

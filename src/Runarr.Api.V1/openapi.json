@@ -2632,6 +2632,24 @@
           "options": {
             "$ref": "#/components/schemas/CleanupOptions"
           },
+          "failure": {
+            "$ref": "#/components/schemas/CleanupFailure"
+          },
+          "evaluated": {
+            "type": "integer",
+            "format": "int32",
+            "readOnly": true
+          },
+          "attempted": {
+            "type": "integer",
+            "format": "int32",
+            "readOnly": true
+          },
+          "unevaluated": {
+            "type": "integer",
+            "format": "int32",
+            "readOnly": true
+          },
           "cleared": {
             "type": "integer",
             "format": "int32",
@@ -2656,6 +2674,25 @@
             "type": "integer",
             "format": "int32",
             "readOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "CleanupFailure": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusCode": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -2703,6 +2740,12 @@
               "$ref": "#/components/schemas/CleanupEpisode"
             },
             "nullable": true
+          },
+          "failure": {
+            "$ref": "#/components/schemas/CleanupFailure"
+          },
+          "verificationFailure": {
+            "$ref": "#/components/schemas/CleanupFailure"
           }
         },
         "additionalProperties": false

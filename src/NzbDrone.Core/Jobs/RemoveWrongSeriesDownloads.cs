@@ -23,13 +23,11 @@ namespace NzbDrone.Core.Jobs
 
         private sealed class Run(IHttpClient http, SonarrSettings app, AppJobContext context, CancellationToken token)
         {
-            private readonly CleanupOptions _options = context.CleanupOptions ?? new CleanupOptions();
             private readonly SonarrCleanupClient _sonarr = new(http, app);
             private readonly TvmazeLookup _catalog = new(http);
             private readonly NzbDavVerifier _verifier = new(http, app);
-            private Task<(CleanupSeries[] Shows, string[] Paths)> _library;
-            private bool _queueFailed;
-            private bool _sent;
+            private readonly CleanupEvidence _report = new([], context.CleanupOptions ?? new CleanupOptions());
+            private (CleanupSeries[] Shows, string[] Paths)? _library;
 
             private async Task<List<BlockedRow>> Queue()
             {
@@ -37,54 +35,48 @@ namespace NzbDrone.Core.Jobs
                 {
                     return await _sonarr.Queue(token);
                 }
-                catch
+                catch (Exception ex) when (!token.IsCancellationRequested)
                 {
-                    _queueFailed = true;
+                    _report.Failure = CleanupFailure.From(ex, "Sonarr GET /api/v3/queue");
                     throw;
                 }
             }
 
             public async Task Execute(AppEvidence result)
             {
-                if (!_options.IsValid())
+                if (!_report.Options.IsValid())
                 {
                     throw new ScanException("invalidCleanupOptions");
                 }
 
+                result.Cleanup = _report;
                 var rows = await Queue();
-                var report = new CleanupEvidence([], _options);
                 foreach (var members in SonarrCleanupClient.Transfers(rows))
                 {
                     token.ThrowIfCancellationRequested();
                     var row = members[0];
                     var reference = row.Id.ToString();
                     var item = new CleanupItem(Safe(row.DownloadId, reference), Safe(row.Title, reference), Safe(row.DownloadClient, reference), "kept", "mixedTransfer");
-                    if (_queueFailed)
+                    if (_report.Failure != null)
                     {
-                        report.Items.Add(item with { Outcome = "failed", Reason = "incompleteQueue" });
+                        _report.Items.Add(item with { Outcome = "unevaluated", Reason = "evaluationStopped" });
                         continue;
                     }
 
                     try
                     {
-                        report.Items.Add(await Process(item, members, rows));
+                        _report.Items.Add(await Process(item, members, rows));
                     }
-                    catch (Exception) when (!token.IsCancellationRequested)
+                    catch (Exception ex) when (!token.IsCancellationRequested)
                     {
-                        report.Items.Add(item with { Outcome = "failed", Reason = _queueFailed ? "incompleteQueue" : "lookupFailed" });
-                    }
-
-                    if (_queueFailed)
-                    {
-                        result.Reason = "incompleteQueue";
-                        if (!_sent)
-                        {
-                            return;
-                        }
+                        _report.Items.Add(item with { Outcome = "failed", Reason = "lookupFailed", Failure = CleanupFailure.From(ex) });
                     }
                 }
 
-                result.Cleanup = report;
+                if (_report.Failure != null)
+                {
+                    result.Reason = _library == null ? "incompleteLibrary" : "incompleteQueue";
+                }
             }
 
             private string Safe(string value, string fallback = null)
@@ -182,27 +174,38 @@ namespace NzbDrone.Core.Jobs
                     return item;
                 }
 
-                var (shows, paths) = await (_library ??= _sonarr.Library(token));
+                try
+                {
+                    _library ??= await _sonarr.Library(token);
+                }
+                catch (Exception ex) when (!token.IsCancellationRequested)
+                {
+                    _report.Failure = CleanupFailure.From(ex);
+                    return item with { Outcome = "unevaluated", Reason = "evaluationStopped" };
+                }
+
+                var (shows, paths) = _library.Value;
                 var intended = shows.SingleOrDefault(s => s.Id == row.SeriesId);
                 if (intended?.TvdbId > 0 && Safe(intended.Title) != null)
                 {
                     item = item with { Intended = new CleanupShow(intended.Title, intended.TvdbId) };
                 }
 
-                var files = await _sonarr.Preview(row.DownloadId, token);
-                if (!Isolated(row, rows, files, paths))
-                {
-                    return item with { Reason = "unsafeOutput" };
-                }
-
                 var initial = item with { Reason = "incompleteEvidence" };
+                PreviewFile[] files;
                 try
                 {
+                    files = await _sonarr.Preview(row.DownloadId, token);
+                    if (!Isolated(row, rows, files, paths))
+                    {
+                        return item with { Reason = "unsafeOutput" };
+                    }
+
                     item = await Evaluate(initial, members, files, shows);
                 }
-                catch (Exception) when (!token.IsCancellationRequested)
+                catch (Exception ex) when (!token.IsCancellationRequested)
                 {
-                    return item with { Outcome = "failed", Reason = "lookupFailed" };
+                    return item with { Outcome = "failed", Reason = "lookupFailed", Failure = CleanupFailure.From(ex) };
                 }
 
                 if (item.Alternative == null)
@@ -210,7 +213,7 @@ namespace NzbDrone.Core.Jobs
                     return item;
                 }
 
-                if (_options.RemovalMethod == "changeCategory" && members.Any(r => !r.DownloadClientHasPostImportCategory))
+                if (_report.Options.RemovalMethod == "changeCategory" && members.Any(r => !r.DownloadClientHasPostImportCategory))
                 {
                     return item with { Reason = "noCategory" };
                 }
@@ -247,9 +250,9 @@ namespace NzbDrone.Core.Jobs
                                 return item with { Reason = "verificationFailed" };
                             }
                         }
-                        catch (Exception) when (!token.IsCancellationRequested)
+                        catch (Exception ex) when (!token.IsCancellationRequested)
                         {
-                            return item with { Outcome = "failed", Reason = "verificationFailed" };
+                            return item with { Outcome = "failed", Reason = "verificationFailed", Failure = CleanupFailure.From(ex) };
                         }
                     }
 
@@ -259,20 +262,21 @@ namespace NzbDrone.Core.Jobs
                         return item;
                     }
 
-                    if (!_options.ConfirmEnabled)
+                    if (!_report.Options.ConfirmEnabled)
                     {
                         return item with { Reason = "preview" };
                     }
 
                     token.ThrowIfCancellationRequested();
                     context.Attempted.Add(key);
-                    _sent = true;
-                    var reply = await _sonarr.Remove(row.Id, _options, token);
-                    return await Confirm(item, row, bound, reply);
+                    var (reply, failure) = await _sonarr.Remove(row.Id, _report.Options, token);
+                    return await Confirm(item with { Failure = failure }, row, bound, reply);
                 }
-                catch (Exception) when (!token.IsCancellationRequested)
+                catch (Exception ex) when (!token.IsCancellationRequested)
                 {
-                    return item with { Outcome = "failed", Reason = _queueFailed ? "incompleteQueue" : "lookupFailed" };
+                    return _report.Failure != null
+                        ? item with { Outcome = "failed", Reason = "incompleteQueue" }
+                        : item with { Outcome = "failed", Reason = "lookupFailed", Failure = CleanupFailure.From(ex) };
                 }
                 finally
                 {
@@ -283,8 +287,8 @@ namespace NzbDrone.Core.Jobs
             private async Task<CleanupItem> Confirm(CleanupItem item, BlockedRow row, bool bound, string reply)
             {
                 var sonarr = "unknown";
-                var remove = _options.RemovalMethod == "removeFromClient";
-                var downloader = _options.RemovalMethod == "ignore" ? "notAttempted" : "unknown";
+                var remove = _report.Options.RemovalMethod == "removeFromClient";
+                var downloader = _report.Options.RemovalMethod == "ignore" ? "notAttempted" : "unknown";
                 for (var check = 0; check < 2; check++)
                 {
                     try
@@ -303,13 +307,14 @@ namespace NzbDrone.Core.Jobs
                         {
                             downloader = await _verifier.Inspect(row, token) == "absent" ? "removed" : "present";
                         }
-                        catch (Exception) when (!token.IsCancellationRequested)
+                        catch (Exception ex) when (!token.IsCancellationRequested)
                         {
+                            item = item with { VerificationFailure = CleanupFailure.From(ex) };
                             downloader = "unknown";
                         }
                     }
 
-                    if (check != 0 || reply != "accepted" || _queueFailed || (sonarr != "present" && downloader != "present"))
+                    if (check != 0 || reply != "accepted" || _report.Failure != null || (sonarr != "present" && downloader != "present"))
                     {
                         break;
                     }
@@ -329,7 +334,7 @@ namespace NzbDrone.Core.Jobs
                     {
                         Outcome = "cleared",
                         Reason = "wrongSeries",
-                        Downloader = _options.RemovalMethod == "changeCategory" ? "categoryRequested" : "notAttempted"
+                        Downloader = _report.Options.RemovalMethod == "changeCategory" ? "categoryRequested" : "notAttempted"
                     };
                 }
 

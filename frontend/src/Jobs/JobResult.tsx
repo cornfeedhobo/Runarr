@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'Components/Link/Link';
 import translate from 'Utilities/String/translate';
-import { HistoryDetail } from './JobHistoryTypes';
+import { CleanupFailure, HistoryDetail } from './JobHistoryTypes';
 
 function explanation(reason: string) {
   return translate(`Job${reason[0].toUpperCase()}${reason.slice(1)}`);
@@ -9,6 +9,19 @@ function explanation(reason: string) {
 
 function cleanupLabel(code: string) {
   return translate(`JobCleanup${code[0].toUpperCase()}${code.slice(1)}`);
+}
+
+function RequestFailure({ failure }: { failure: CleanupFailure }) {
+  const { endpoint, statusCode, reason } = failure;
+  return (
+    <span>
+      {endpoint && <code>{endpoint} · </code>}
+      {statusCode
+        ? translate('JobCleanupHttpError', { status: statusCode })
+        : cleanupLabel(reason)}
+      {statusCode === 403 && <> {translate('JobCleanupForbidden')}</>}
+    </span>
+  );
 }
 
 export default function JobResult({ run }: { run: HistoryDetail }) {
@@ -22,17 +35,47 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
       return <p>{reason ? explanation(reason) : translate('JobNoEvidence')}</p>;
     }
 
-    const { items, options, ...counts } = cleanup;
+    const { items, options, failure, ...counts } = cleanup;
+    const unknownTotal = failure && items.length === 0;
+    const missingCause = items.some(
+      (item) => item.reason === 'lookupFailed' && !item.failure
+    );
     return (
       <div>
+        {failure && (
+          <p>
+            <strong>
+              {translate(
+                state === 'failed'
+                  ? 'JobCleanupEvaluationFailed'
+                  : 'JobCleanupEvaluationStopped'
+              )}
+            </strong>{' '}
+            <RequestFailure failure={failure} />
+          </p>
+        )}
+        {missingCause && <p>{translate('JobCleanupMissingCause')}</p>}
+        <p>
+          {unknownTotal
+            ? translate('JobCleanupUnknownTotal')
+            : translate('JobCleanupEvaluated', {
+                count: counts.evaluated,
+                total: items.length,
+              })}{' '}
+          {counts.attempted
+            ? translate('JobCleanupAttempted', { count: counts.attempted })
+            : translate('JobCleanupNoActions')}
+        </p>
         {options && (
           <p>
             {!options.confirmEnabled && (
               <strong>
-                {translate('JobCleanupPreviewCount', {
-                  count: items.filter((item) => item.reason === 'preview')
-                    .length,
-                })}
+                {counts.evaluated === 0
+                  ? translate('JobCleanupPreviewOnly')
+                  : translate('JobCleanupPreviewCount', {
+                      count: items.filter((item) => item.reason === 'preview')
+                        .length,
+                    })}
                 {' · '}
               </strong>
             )}
@@ -40,19 +83,36 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
             {cleanupLabel(options.blocklistMethod)}
           </p>
         )}
-        <p>
-          {translate(
-            options && options.removalMethod !== 'removeFromClient'
-              ? 'JobCleanupQueueReport'
-              : 'JobCleanupReport',
-            counts
-          )}
-        </p>
-        {reason && <p>{explanation(reason)}</p>}
+        {!unknownTotal && counts.unevaluated !== items.length && (
+          <p>
+            {translate(
+              options && options.removalMethod !== 'removeFromClient'
+                ? 'JobCleanupQueueReport'
+                : 'JobCleanupReport',
+              counts
+            )}
+            {counts.unevaluated > 0 && (
+              <>
+                {' '}
+                ·{' '}
+                {translate('JobCleanupStoppedCount', {
+                  unevaluated: counts.unevaluated,
+                })}
+              </>
+            )}
+          </p>
+        )}
+        {reason && !failure && <p>{explanation(reason)}</p>}
         {items.map((item, index) => (
           <details key={index}>
             <summary>
               {cleanupLabel(item.outcome)} · {item.title}
+              {item.failure && (
+                <>
+                  {' '}
+                  · <RequestFailure failure={item.failure} />
+                </>
+              )}
             </summary>
             <p>
               {item.client} · {item.reference}
@@ -88,6 +148,11 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
               </p>
             ))}
             <p>{cleanupLabel(item.reason)}</p>
+            {item.verificationFailure && (
+              <p>
+                <RequestFailure failure={item.verificationFailure} />
+              </p>
+            )}
             <p>
               {translate('JobCleanupSides', {
                 sonarr: cleanupLabel(item.sonarr),
@@ -96,7 +161,9 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
             </p>
           </details>
         ))}
-        {items.length > 0 && (
+        {items.some(
+          (item) => item.alternative || item.reason === 'ambiguous'
+        ) && (
           <p>
             <Link to="https://www.tvmaze.com/">
               {translate('JobCleanupSource')}

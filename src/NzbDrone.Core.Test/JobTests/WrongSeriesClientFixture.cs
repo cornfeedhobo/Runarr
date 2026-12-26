@@ -43,7 +43,8 @@ namespace NzbDrone.Core.Test.JobTests
             var service = new SonarrCleanupClient(client.Object, app);
             var options = new CleanupOptions(ConfirmEnabled: true);
             var result = await service.Remove(17, options, CancellationToken.None);
-            result.Should().Be(expected);
+            result.Outcome.Should().Be(expected);
+            result.Failure?.StatusCode.Should().Be(expected == "accepted" ? null : (int)status);
             client.Verify(
                 c => c.ExecuteAsync(It.Is<HttpRequest>(r => r.Method == HttpMethod.Delete &&
                 r.Url.FullUri == "https://sonarr/prefix/api/v3/queue/17?removeFromClient=true&blocklist=false&skipRedownload=true&changeCategory=false" &&

@@ -74,6 +74,16 @@ namespace NzbDrone.Core.Test.JobTests
                 HttpResponse Reply(object body, HttpStatusCode status = HttpStatusCode.OK) =>
                     new(request, new HttpHeader(), new CookieCollection(), JsonSerializer.Serialize(body, JsonSerializerOptions.Web), statusCode: status);
 
+                if (Fault == "root403" && uri.AbsolutePath == "/base/api/v3/rootfolder")
+                {
+                    return Reply("private payload", HttpStatusCode.Forbidden);
+                }
+
+                if (Fault == "episode403" && uri.AbsolutePath == "/base/api/v3/episode" && query["seriesId"] == "71470")
+                {
+                    return Reply("private payload", HttpStatusCode.Forbidden);
+                }
+
                 if (uri.Host == "broken")
                 {
                     return query["page"] == "1"
@@ -192,7 +202,7 @@ namespace NzbDrone.Core.Test.JobTests
                 {
                     rows.Single(r => r.ApplicationId == 2).State.Should().Be(JobState.Failed);
                     latest.Results.First().Reason.Should().Be("credentialsRejected");
-                    latest.Results.First().Cleanup.Should().BeNull();
+                    latest.Results.First().Cleanup.Failure.Should().Be(new CleanupFailure("Sonarr GET /api/v3/queue", "httpError", 401));
                     latest.Results.Last().Cleanup.Should().BeEquivalentTo(scenario.Report);
                 }
                 else
@@ -457,6 +467,18 @@ namespace NzbDrone.Core.Test.JobTests
             RunJob(scenario).Should().Be(JobState.Partial);
             scenario.Writes.Should().Be(writes);
             var first = scenario.Report.Items[0];
+            if (fault == "rejected")
+            {
+                first.Failure.Should().Be(new CleanupFailure("Sonarr DELETE /api/v3/queue/{id}", "httpError", 400));
+            }
+
+            if (fault == "queue")
+            {
+                scenario.Report.Failure.Should().Be(new CleanupFailure("Sonarr GET /api/v3/queue", "httpError", 401));
+                scenario.Report.Attempted.Should().Be(1);
+                scenario.Report.Unevaluated.Should().Be(1);
+            }
+
             first.Outcome.Should().Be(outcome);
             first.Sonarr.Should().Be(sonarr);
             first.Downloader.Should().Be(downloader);
@@ -490,6 +512,40 @@ namespace NzbDrone.Core.Test.JobTests
             scenario.Report.Items[1].Reason.Should().Be("incompleteEvidence");
         }
 
+        [TestCase(35)]
+        [TestCase(23)]
+        public void report_one_root_folder_failure_before_any_evaluation(int count)
+        {
+            var scenario = new Scenario { Fault = "root403", Options = new CleanupOptions() };
+            while (scenario.Rows.Count < count)
+            {
+                scenario.Add(71470, 1, scenario.Rows.Count, "Title", "Show.S01E01.Example");
+            }
+
+            RunJob(scenario).Should().Be(JobState.Failed);
+            scenario.Report.Failure.Should().Be(new CleanupFailure("Sonarr GET /api/v3/rootfolder", "httpError", 403));
+            scenario.Report.Items.Should().HaveCount(count);
+            scenario.Report.Unevaluated.Should().Be(count);
+            scenario.Report.Evaluated.Should().Be(0);
+            scenario.Report.Attempted.Should().Be(0);
+            scenario.Report.Failed.Should().Be(0);
+            scenario.Requests.Count(r => r.Url.FullUri.EndsWith("/rootfolder", StringComparison.Ordinal)).Should().Be(1);
+            scenario.Requests.Should().OnlyContain(r => r.Method == HttpMethod.Get && r.Url.Host == "sonarr");
+            JsonSerializer.Serialize(scenario.Report).Should().NotContain("secret").And.NotContain("private payload").And.NotContain("/base/");
+        }
+
+        [Test]
+        public void episode_failure_is_local_to_the_transfer()
+        {
+            var scenario = new Scenario { Fault = "episode403" };
+            RunJob(scenario).Should().Be(JobState.Partial);
+            scenario.Report.Failure.Should().BeNull();
+            scenario.Report.Items[0].Failure.Should().Be(new CleanupFailure("Sonarr GET /api/v3/episode", "httpError", 403));
+            scenario.Report.Evaluated.Should().Be(1);
+            scenario.Report.Attempted.Should().Be(1);
+            scenario.Report.Removed.Should().Be(1);
+        }
+
         [TestCase("limited")]
         [TestCase("broken")]
         [TestCase("truncated")]
@@ -506,8 +562,17 @@ namespace NzbDrone.Core.Test.JobTests
             };
             RunJob(scenario).Should().Be(JobState.Partial);
             scenario.Writes.Should().Be(0);
+            var failure = scenario.Report.Items[0].Failure;
+            failure.Endpoint.Should().Be(fault is "limited" or "broken" ? "TVmaze GET /search/shows" : "NZBdav GET /api (history)");
+            failure.Reason.Should().Be(fault switch
+            {
+                "limited" => "httpError",
+                "unavailable" => "timeout",
+                _ => "invalidResponse"
+            });
             if (fault == "limited")
             {
+                failure.StatusCode.Should().Be(429);
                 scenario.Requests.Count(r => r.Url.Host == "api.tvmaze.com").Should().Be(1);
             }
         }

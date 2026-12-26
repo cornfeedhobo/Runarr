@@ -245,10 +245,14 @@ namespace NzbDrone.Core.Jobs
 
                 var now = DateTime.UtcNow;
                 result.Evidence = evidence;
-                result.State = evidence.Cleanup is { } cleanup
-                    ? (cleanup.Failed + cleanup.Unconfirmed > 0 || evidence.Reason != null ? JobState.Partial : JobState.Succeeded)
-                    : evidence.Counts == null ? JobState.Failed :
-                        evidence.Counts.Unchecked > 0 ? JobState.Partial : JobState.Succeeded;
+                result.State = evidence.Cleanup switch
+                {
+                    { Failure: not null, Attempted: 0 } => JobState.Failed,
+                    { } cleanup when cleanup.Failed + cleanup.Unconfirmed > 0 || evidence.Reason != null => JobState.Partial,
+                    null when evidence.Counts == null => JobState.Failed,
+                    null when evidence.Counts.Unchecked > 0 => JobState.Partial,
+                    _ => JobState.Succeeded
+                };
                 result.FinishedAt = now;
                 if (result == apps[^1])
                 {

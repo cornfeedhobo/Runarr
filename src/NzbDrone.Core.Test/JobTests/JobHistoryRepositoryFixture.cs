@@ -17,6 +17,13 @@ namespace NzbDrone.Core.Test.JobTests
             var evidence = new AppEvidence { Cleanup = new CleanupEvidence([new CleanupItem("1", "release", "client", "kept", "ambiguous")]) };
             var copy = System.Text.Json.JsonSerializer.Deserialize<AppEvidence>(System.Text.Json.JsonSerializer.Serialize(evidence));
             copy.Cleanup.Kept.Should().Be(1);
+            copy.Cleanup.Evaluated.Should().Be(1);
+            var legacy = System.Text.Json.JsonSerializer.Deserialize<CleanupEvidence>(
+                """{"Items":[{"Outcome":"failed","Reason":"lookupFailed","Sonarr":"notAttempted","Downloader":"notAttempted"}]}""");
+            legacy.Evaluated.Should().Be(0);
+            legacy.Attempted.Should().Be(0);
+            legacy.Failure.Should().BeNull();
+            legacy.Failed.Should().Be(1);
             copy.Counts.Should().BeNull();
             System.Text.Json.JsonSerializer.Deserialize<AppEvidence>("{}").Cleanup.Should().BeNull();
         }

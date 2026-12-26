@@ -22,7 +22,10 @@ Add nullable `cleanup` to `AppEvidence` in `JobRunApps.Evidence`. Publish the sa
 
 | Field | Meaning |
 | --- | --- |
-| `removed`, `cleared`, `kept`, `failed`, `unconfirmed` | Mutually exclusive counts derived from the items. Their sum equals the distinct blocked transfers considered. |
+| `removed`, `cleared`, `kept`, `failed`, `unconfirmed`, `unevaluated` | Mutually exclusive counts derived from the items. Their sum equals the distinct blocked transfers considered. |
+| `evaluated`, `attempted` | Transfers with a series decision and transfers with a cleanup attempt. These counts overlap the outcomes. |
+| `failure` | Shared queue or initial library failure. A fixed endpoint label, bounded reason and optional HTTP status. |
+| `items[].failure`, `items[].verificationFailure` | Individual request failure and any separate downloader confirmation failure. |
 | `items[]` | One result per transfer, in first queue occurrence order. |
 | `reference`, `title`, `client` | Safe display reference, release title and client name. Fall back to the queue row reference for unsafe or missing values. |
 | `intended`, `alternative` | Optional show title and TVDB ID, with matched TVmaze show ID on the alternative. Omit missing identities. |
@@ -30,7 +33,7 @@ Add nullable `cleanup` to `AppEvidence` in `JobRunApps.Evidence`. Publish the sa
 | `outcome`, `reason` | Item outcome and bounded translation key, never exception text. |
 | `sonarr`, `downloader` | Independent states `notAttempted`, `removed`, `rejected`, `present`, `categoryRequested` or `unknown`. Presence alone cannot establish rejection. |
 
-Strip paths, URLs, credentials, raw payloads and control characters from all display fields. Never serialize preview objects. Keep application-wide failures in existing `reason`.
+Strip paths, URLs, credentials, raw payloads and control characters from all display fields. Never serialize preview objects. Keep the app reason alongside the structured failure.
 
 ## Transitions and aggregation
 
@@ -44,4 +47,4 @@ Strip paths, URLs, credentials, raw payloads and control characters from all dis
 | Explicit refusal or verified remaining entry after accepted request and final check | failed | Record both observations. Preserve any known removal. |
 | Lost reply, contradictory or unavailable confirmation | unconfirmed | Preserve known observations, no retry. An explicit rejection takes priority over missing confirmation. |
 
-Use existing Waiting → Running → terminal states. An unreadable initial queue fails the app with no cleanup evidence. A failed full queue recheck stops further writes on that app. Before any write this is Failed. After dispatch retain evidence, mark remaining items unchecked as failed with a reason and finish Partial. An item failure or uncertainty makes an otherwise readable app Partial. Empty or entirely deliberate skips succeed. All apps failed means Failed, all succeeded means Succeeded, otherwise Partial. Shutdown uses Interrupted with no automatic replay. Completed app checkpoints and 30-day expiry remain unchanged.
+Use existing Waiting → Running → terminal states. An unreadable initial queue fails the app with a shared failure and an unknown transfer count. An initial library failure fails the app and marks affected transfers unevaluated. A failed full queue recheck stops further writes on that app. Before any write this is Failed. After dispatch retain evidence, mark remaining items unevaluated and finish Partial. An item failure or uncertainty makes an otherwise readable app Partial. Empty or entirely deliberate skips succeed. All apps failed means Failed, all succeeded means Succeeded, otherwise Partial. Shutdown uses Interrupted with no automatic replay. Completed app checkpoints and 30-day expiry remain unchanged.

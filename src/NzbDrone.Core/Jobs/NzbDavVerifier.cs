@@ -23,13 +23,14 @@ namespace NzbDrone.Core.Jobs
                 request.AddQueryParam("nzo_ids", id.Value.ToString());
             }
 
-            var result = await Read<Result>(request, token);
+            var endpoint = mode == "queue" ? "NZBdav GET /api (queue)" : "NZBdav GET /api (history)";
+            var result = await Read<Result>(request, token, endpoint);
             var view = mode == "queue" ? result.Queue : result.History;
             if (view?.Slots == null || view.Noofslots != view.Slots.Length ||
                 view.Slots.Any(s => s == null || s.Id == Guid.Empty || (id.HasValue && s.Id != id)) ||
                 view.Slots.DistinctBy(s => s.Id).Count() != view.Slots.Length)
             {
-                throw new ScanException("verificationFailed");
+                throw new ScanException("verificationFailed", endpoint);
             }
 
             return view.Slots;

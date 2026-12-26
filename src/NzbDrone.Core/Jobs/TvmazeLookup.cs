@@ -18,15 +18,18 @@ namespace NzbDrone.Core.Jobs
         private record Alias(string Name);
         private record Episode(int? Season, int? Number, string Name);
 
+        private const string Search = "TVmaze GET /search/shows";
+        private const string Aliases = "TVmaze GET /shows/{id}/akas";
+        private const string Episodes = "TVmaze GET /shows/{id}/episodes";
         private readonly Dictionary<string, Task<string>> _cache = new();
         private DateTime _resume;
 
-        private async Task<string> Fetch(HttpRequest request, CancellationToken token)
+        private async Task<string> Fetch(HttpRequest request, string endpoint, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             if (DateTime.UtcNow < _resume)
             {
-                throw new ScanException("lookupFailed");
+                throw new ScanException("rateLimited", endpoint);
             }
 
             var response = await Client.ExecuteAsync(request);
@@ -38,13 +41,13 @@ namespace NzbDrone.Core.Jobs
 
             if (response.StatusCode != HttpStatusCode.OK || response.HasHttpRedirect)
             {
-                throw new ScanException("lookupFailed");
+                throw new ScanException("lookupFailed", endpoint, (int)response.StatusCode);
             }
 
             return response.Content;
         }
 
-        private async Task<T[]> ReadList<T>(string path, CancellationToken token, string query = null)
+        private async Task<T[]> ReadList<T>(string path, string endpoint, CancellationToken token, string query = null)
             where T : class
         {
             var builder = new HttpRequestBuilder("https://api.tvmaze.com").Resource(path).WithRateLimit(0.55);
@@ -56,32 +59,40 @@ namespace NzbDrone.Core.Jobs
             var request = Build(builder);
             if (!_cache.TryGetValue(request.Url.FullUri, out var task))
             {
-                task = Fetch(request, token);
+                task = Fetch(request, endpoint, token);
                 _cache.Add(request.Url.FullUri, task);
             }
 
-            var values = JsonSerializer.Deserialize<T[]>(await task, JsonSerializerOptions.Web);
-            return values == null || values.Contains(null) ? throw new ScanException("lookupFailed") : values;
+            try
+            {
+                var values = JsonSerializer.Deserialize<T[]>(await task, JsonSerializerOptions.Web);
+                return values == null || values.Contains(null) ? throw new ScanException("lookupFailed", endpoint) : values;
+            }
+            catch (Exception ex) when (ex is not ScanException && !token.IsCancellationRequested)
+            {
+                var failure = CleanupFailure.From(ex, endpoint);
+                throw new ScanException(failure.Reason, endpoint, failure.StatusCode);
+            }
         }
 
         public async Task<List<ListedShow>> Candidates(string name, CancellationToken token)
         {
             var found = new List<ListedShow>();
             var key = WrongSeriesMatcher.Key(name);
-            foreach (var hit in await ReadList<SearchHit>("search/shows", token, name))
+            foreach (var hit in await ReadList<SearchHit>("search/shows", Search, token, name))
             {
                 var show = hit.Show;
                 if (show == null || show.Id <= 0 || string.IsNullOrWhiteSpace(show.Name))
                 {
-                    throw new ScanException("lookupFailed");
+                    throw new ScanException("lookupFailed", Search);
                 }
 
                 if (WrongSeriesMatcher.Key(show.Name) != key)
                 {
-                    var aliases = await ReadList<Alias>($"shows/{show.Id}/akas", token);
+                    var aliases = await ReadList<Alias>($"shows/{show.Id}/akas", Aliases, token);
                     if (aliases.Any(a => string.IsNullOrWhiteSpace(a.Name)))
                     {
-                        throw new ScanException("lookupFailed");
+                        throw new ScanException("lookupFailed", Aliases);
                     }
 
                     if (!aliases.Any(a => WrongSeriesMatcher.Key(a.Name) == key))
@@ -90,10 +101,10 @@ namespace NzbDrone.Core.Jobs
                     }
                 }
 
-                var episodes = await ReadList<Episode>($"shows/{show.Id}/episodes", token, "1");
+                var episodes = await ReadList<Episode>($"shows/{show.Id}/episodes", Episodes, token, "1");
                 if (episodes.Length == 0 || episodes.Any(e => string.IsNullOrWhiteSpace(e.Name) || e.Season == null))
                 {
-                    throw new ScanException("lookupFailed");
+                    throw new ScanException("lookupFailed", Episodes);
                 }
 
                 found.Add(new ListedShow(new CleanupShow(show.Name, show.Externals?.TvdbId ?? 0, show.Id),
