@@ -1,0 +1,100 @@
+import PropTypes from 'prop-types';
+import React, { Component } from 'react';
+import Button from 'Components/Link/Button';
+import Link from 'Components/Link/Link';
+import Menu from 'Components/Menu/Menu';
+import MenuContent from 'Components/Menu/MenuContent';
+import { sizes } from 'Helpers/Props';
+import AddNotificationPresetMenuItem from './AddNotificationPresetMenuItem';
+import styles from './AddNotificationItem.css';
+
+class AddNotificationItem extends Component {
+
+  //
+  // Listeners
+
+  onNotificationSelect = () => {
+    const {
+      implementation
+    } = this.props;
+
+    this.props.onNotificationSelect({ implementation });
+  };
+
+  //
+  // Render
+
+  render() {
+    const {
+      implementation,
+      implementationName,
+      presets,
+      onNotificationSelect
+    } = this.props;
+
+    const hasPresets = !!presets && !!presets.length;
+
+    return (
+      <div
+        className={styles.notification}
+      >
+        <Link
+          className={styles.underlay}
+          aria-label={implementationName}
+          onPress={this.onNotificationSelect}
+        />
+
+        <div className={styles.overlay}>
+          <div className={styles.name}>
+            {implementationName}
+          </div>
+
+          {
+            hasPresets &&
+              <div className={styles.actions}>
+                <Button
+                  size={sizes.SMALL}
+                  onPress={this.onNotificationSelect}
+                >
+                  Custom
+                </Button>
+
+                <Menu className={styles.presetsMenu}>
+                  <Button
+                    className={styles.presetsMenuButton}
+                    size={sizes.SMALL}
+                  >
+                    Presets
+                  </Button>
+
+                  <MenuContent>
+                    {
+                      presets.map((preset) => {
+                        return (
+                          <AddNotificationPresetMenuItem
+                            key={preset.name}
+                            name={preset.name}
+                            implementation={implementation}
+                            onPress={onNotificationSelect}
+                          />
+                        );
+                      })
+                    }
+                  </MenuContent>
+                </Menu>
+              </div>
+          }
+        </div>
+      </div>
+    );
+  }
+}
+
+AddNotificationItem.propTypes = {
+  implementation: PropTypes.string.isRequired,
+  implementationName: PropTypes.string.isRequired,
+  presets: PropTypes.arrayOf(PropTypes.object),
+  onNotificationSelect: PropTypes.func.isRequired
+};
+
+export default AddNotificationItem;

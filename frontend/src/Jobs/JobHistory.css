@@ -1,0 +1,55 @@
+.group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+}
+
+.run {
+  opacity: 0.75;
+  font-size: 12px;
+}
+
+.history tr[data-ordinal='0'] td {
+  border-top-color: var(--borderColor);
+}
+
+.history tr:not([data-ordinal='0']) td {
+  border-top-style: dashed;
+}
+
+.filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.details {
+  overflow-wrap: anywhere;
+}
+
+.details dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+}
+
+.details dt {
+  font-weight: bold;
+}
+
+.details dd {
+  margin: 0;
+}
+
+.details summary {
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+@media only screen and (max-width: 480px) {
+  .details dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

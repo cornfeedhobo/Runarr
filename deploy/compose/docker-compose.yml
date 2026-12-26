@@ -1,0 +1,15 @@
+name: runarr
+
+services:
+  runarr:
+    build: ../..
+    image: runarr:local
+    pull_policy: build
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9797:9797"
+    volumes:
+      - config:/config
+
+volumes:
+  config:

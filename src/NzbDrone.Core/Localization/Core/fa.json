@@ -1,0 +1,17 @@
+{
+    "ApiKey": "کلید API",
+    "NetCore": ".NET",
+    "Add": "افزودن",
+    "About": "درباره",
+    "Actions": "اقدامات",
+    "Docker": "Docker",
+    "AddConnection": "افزودن پیوند",
+    "AddConnectionImplementation": "افزودن پیوند - {implementationName}",
+    "UnableToAddANewNotificationPleaseTryAgain": "افزودن شرط جدید ناموفق بود، لطفا مجددا تلاش کنید.",
+    "EditApplicationImplementation": "افزودن شرط - {implementationName}",
+    "UnableToAddANewApplicationPleaseTryAgain": "افزودن شرط جدید ناموفق بود، لطفا مجددا تلاش کنید.",
+    "Connections": "افزودن پیوند",
+    "EditConnectionImplementation": "افزودن پیوند - {implementationName}",
+    "AddApplicationImplementation": "افزودن شرط - {implementationName}",
+    "ConnectionLost": "افزودن پیوند"
+}

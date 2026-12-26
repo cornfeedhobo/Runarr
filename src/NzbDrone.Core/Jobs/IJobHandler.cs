@@ -1,0 +1,41 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using NzbDrone.Core.Applications;
+
+namespace NzbDrone.Core.Jobs
+{
+    public record JobType(string Id, string NameKey, string DescriptionKey, string[] Implementations);
+
+    public interface IJobHandler
+    {
+        JobType Type { get; }
+    }
+
+    public interface IAppJobHandler : IJobHandler
+    {
+        Task Execute(IApplicationSettings app, AppEvidence result, CancellationToken token);
+    }
+
+    public interface IRunJobHandler : IJobHandler
+    {
+        IAsyncEnumerable<AppOutcome> Execute(Job job, IReadOnlyList<RunTarget> targets, Func<RunTarget, bool> current, CancellationToken token);
+    }
+
+    public record RunTarget(int Ordinal, int ApplicationId, IApplicationSettings Settings)
+    {
+        // The runner must be able to drain sends even if the coordinator stops yielding.
+        public Task<AppOutcome> Submission { get; set; }
+    }
+
+    public record AppOutcome(int Ordinal, JobState State, AppEvidence Evidence)
+    {
+        public static AppOutcome Search(int ordinal, string outcome, SearchTarget target = null, string reason = null)
+        {
+            var state = outcome == "failed" ? JobState.Failed :
+                outcome == "unconfirmed" || reason == "incompleteCoverage" ? JobState.Partial : JobState.Succeeded;
+            return new AppOutcome(ordinal, state, new AppEvidence { Search = new SearchEvidence(outcome, target), Reason = reason });
+        }
+    }
+}

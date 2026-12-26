@@ -1,0 +1,21 @@
+'Area: API':
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/Runarr.Api.V1/**/*
+
+'Area: Db-migration':
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/NzbDrone.Core/Datastore/Migration/*
+
+'Area: Notifications':
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/NzbDrone.Core/Notifications/**/*
+
+'Area: UI':
+  - changed-files:
+      - any-glob-to-any-file:
+          - frontend/**/*
+          - package.json
+          - yarn.lock

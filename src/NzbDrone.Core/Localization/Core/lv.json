@@ -1,0 +1,17 @@
+{
+    "About": "Par",
+    "AcceptConfirmationModal": "Apstiprināt Apstiprināšanas Modālu",
+    "Actions": "Darbības",
+    "Add": "Pievienot",
+    "AddConnection": "Pievienot Savienojumu",
+    "AddConnectionImplementation": "Pievienot Savienojumu - {implementationName}",
+    "New": "Jauns",
+    "Connect": "Paziņojumi",
+    "Notification": "Paziņojumi",
+    "Notifications": "Paziņojumi",
+    "EditConnectionImplementation": "Pievienot Savienojumu - {implementationName}",
+    "EditApplicationImplementation": "Pievienot Savienojumu - {implementationName}",
+    "AddApplicationImplementation": "Pievienot Savienojumu - {implementationName}",
+    "Connections": "Pievienot Savienojumu",
+    "ConnectionLost": "Pievienot Savienojumu"
+}

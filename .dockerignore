@@ -1,0 +1,15 @@
+*
+!global.json
+!.editorconfig
+!src/
+!Logo/64.png
+!package.json
+!yarn.lock
+!.yarnrc
+!tsconfig.json
+!frontend/
+!LICENSE
+**/node_modules/
+**/bin/
+**/obj/
+**/.env*

@@ -1,0 +1,10 @@
+# Load the Compose image onto each node or override with a registry image.
+image: runarr:local
+imagePullSecrets: []
+
+persistence:
+  existingClaim: ""
+  storageClass: ""
+  size: 1Gi
+
+resources: {}

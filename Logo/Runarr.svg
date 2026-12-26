@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128"
+     role="img" aria-labelledby="title">
+  <title id="title">Runarr</title>
+  <defs>
+    <linearGradient id="mint" gradientUnits="userSpaceOnUse" x1="32" y1="0" x2="96" y2="128">
+      <stop stop-color="#72f7ad"/>
+      <stop offset="1" stop-color="#00bfcb"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="64" fill="url(#mint)"/>
+  <circle cx="64" cy="64" r="55" fill="#132436"/>
+  <path fill="url(#mint)" fill-rule="evenodd" d="
+    M28 32 H77 C92 32 101 41 99 55 C97 67 89 74 78 77
+    L94 97 H70 L54 76 L49 97 H29 L36 66 H32
+    L25 57 H44 L45 53 H29 L22 44 H47 L48 40 H34 Z
+    M62 44 Q62.6 41 65.5 42.5 L84 53 Q87.5 55 83.5 57
+    L60 68 Q56.8 69.5 57.5 66 Z"/>
+</svg>

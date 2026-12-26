@@ -1,0 +1,79 @@
+name: Bug Report
+description: 'Report a new bug, if you are not 100% certain this is a bug please go to our Discord first'
+labels: ['Type: Bug', 'Status: Needs Triage']
+body:
+- type: checkboxes
+  attributes:
+    label: I attest that there is not an existing issue for this?
+    description: Please search to see if an open or closed issue already exists for the bug you encountered. If a bug exists and is closed note that it may only be fixed in an unstable branch.
+    options:
+    - label: I have searched the existing open and closed issues
+      required: true
+- type: textarea
+  attributes:
+    label: Current Behavior
+    description: A concise description of what you're experiencing.
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Expected Behavior
+    description: A concise description of what you expected to happen.
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Steps To Reproduce
+    description: Steps to reproduce the behavior.
+    placeholder: |
+      1. In this environment...
+      2. With this config...
+      3. Run '...'
+      4. See error...
+  validations:
+    required: false
+- type: textarea
+  attributes:
+    label: Environment
+    description: |
+      examples:
+        - **OS**: Ubuntu 20.04
+        - **Runarr**: Runarr 0.1.0.650
+        - **Docker Install**: Yes
+        - **Using Reverse Proxy**: No
+        - **Browser**: Firefox 90 (If UI related)
+    value: |
+        - OS: 
+        - Runarr:
+        - Docker Install:
+        - Using Reverse Proxy:
+        - Browser:
+    render: markdown
+  validations:
+    required: true
+- type: dropdown
+  attributes:
+    label: What branch are you running?
+    options:
+      - Master
+      - Develop
+      - Nightly
+      - Other (This issue will be closed)
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Trace logs
+    description: |
+      1. In **Settings > General > Logging**, set **Log Level** to **Trace** and save.
+      2. Reproduce the issue, then restore your previous log level.
+      3. Open **System > Log Files** and download the relevant trace log.
+      4. Remove credentials, API keys and other private data before attaching the log.
+  validations:
+    required: true
+- type: checkboxes
+  attributes:
+    label: Trace log confirmation
+    options:
+    - label: I have included the relevant `trace` entries from when the issue occurred.
+      required: true

@@ -1,0 +1,40 @@
+.notification {
+  composes: card from '~Components/Card.css';
+
+  width: 300px;
+}
+
+.underlay {
+  composes: underlay from '~Components/Card.css';
+}
+
+.overlay {
+  composes: overlay from '~Components/Card.css';
+}
+
+.name {
+  text-align: center;
+  font-weight: lighter;
+  font-size: 24px;
+}
+
+.actions {
+  margin-top: 20px;
+  text-align: right;
+}
+
+.presetsMenu {
+  composes: menu from '~Components/Menu/Menu.css';
+
+  display: inline-block;
+  margin: 0 5px;
+}
+
+.presetsMenuButton {
+  composes: button from '~Components/Link/Button.css';
+
+  &::after {
+    margin-left: 5px;
+    content: '\25BE';
+  }
+}

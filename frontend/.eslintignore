@@ -1,0 +1,6 @@
+**/JsLibraries/**
+**/*.css.d.ts
+node_modules/
+dist/
+coverage/
+*.min.js
