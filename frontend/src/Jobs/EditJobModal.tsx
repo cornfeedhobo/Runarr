@@ -5,6 +5,7 @@ import TextInput from 'Components/Form/TextInput';
 import Icon from 'Components/Icon';
 import Label from 'Components/Label';
 import Button from 'Components/Link/Button';
+import Link from 'Components/Link/Link';
 import Modal from 'Components/Modal/Modal';
 import ModalBody from 'Components/Modal/ModalBody';
 import ModalContent from 'Components/Modal/ModalContent';
@@ -14,8 +15,17 @@ import { icons, kinds, sizes } from 'Helpers/Props';
 import Application from 'typings/Application';
 import translate from 'Utilities/String/translate';
 import JobApplicationPicker from './JobApplicationPicker';
-import { CleanupOptions } from './JobHistoryTypes';
+import {
+  CleanupOptions,
+  MatchMethod,
+  matchMethod,
+  methodLabels,
+} from './JobHistoryTypes';
 import styles from './Jobs.css';
+
+function sameIds(a: number[] = [], b: number[] = []) {
+  return a.length === b.length && a.every((id) => b.includes(id));
+}
 
 const defaultCleanup: CleanupOptions = {
   removalMethod: 'removeFromClient',
@@ -23,11 +33,19 @@ const defaultCleanup: CleanupOptions = {
   confirmEnabled: false,
 };
 
+const defaultLocalized: CleanupOptions = {
+  ...defaultCleanup,
+  blocklistMethod: 'blocklistAndSearch',
+  matchMethod: 'titleOnly',
+};
+
 export interface JobType {
   id: string;
   nameKey: string;
   descriptionKey: string;
   implementations: string[];
+  titleLanguages?: { id: number; name: string }[];
+  hasRootFolders?: boolean;
 }
 
 export interface JobSettings {
@@ -44,6 +62,7 @@ export interface JobSettings {
 
 interface Props {
   job: JobSettings;
+  saved?: JobSettings;
   apps: Application[];
   types: JobType[];
   saving: boolean;
@@ -56,6 +75,7 @@ interface Props {
 
 export default function EditJobModal({
   job,
+  saved,
   apps,
   types,
   saving,
@@ -73,15 +93,22 @@ export default function EditJobModal({
     concurrentSearches = false,
   } = job;
   const search = jobType === 'searchMissing';
+  const localized = jobType === 'removeLocalizedReleases';
+  const defaults = localized ? defaultLocalized : defaultCleanup;
   const cleanupOptions =
-    jobType === 'removeWrongSeriesDownloads'
-      ? job.cleanupOptions ?? defaultCleanup
+    localized || jobType === 'removeWrongSeriesDownloads'
+      ? job.cleanupOptions ?? defaults
       : undefined;
   const changeCleanup = useCallback(
-    ({ name, value }: { name: string; value: string | boolean }) =>
+    ({ name, value }: { name: string; value: string | boolean | number[] }) =>
       onDraft({
         ...job,
-        cleanupOptions: { ...defaultCleanup, ...cleanupOptions, [name]: value },
+        cleanupOptions: {
+          ...defaultCleanup,
+          ...cleanupOptions,
+          [name]: value,
+          ...(Array.isArray(value) && { confirmEnabled: false }),
+        },
       }),
     [job, cleanupOptions, onDraft]
   );
@@ -99,8 +126,30 @@ export default function EditJobModal({
     (!/^\d+$/.test(intervalText) ||
       Number(intervalText) < 1 ||
       Number(intervalText) > 2147483647);
+  const method = matchMethod(cleanupOptions);
+  const audio = localized && method === 'audioOnly';
+  const languageField = audio ? 'keepAudioLanguages' : 'keepTitleLanguages';
+  const languages = cleanupOptions?.[languageField] ?? [];
+  const original = saved?.cleanupOptions;
+  const changed =
+    localized &&
+    (!original ||
+      matchMethod(original) !== matchMethod(cleanupOptions) ||
+      !sameIds(original[languageField], languages));
+  const missingRoot = audio && !type?.hasRootFolders;
+  const previewOnly =
+    !changed &&
+    !cleanupOptions?.confirmEnabled &&
+    saved?.name === name.trim() &&
+    saved.applicationIds.join() === applicationIds.join() &&
+    (saved.intervalMinutes ?? null) ===
+      (intervalText ? Number(intervalText) : null) &&
+    original?.removalMethod === cleanupOptions?.removalMethod &&
+    original?.blocklistMethod === cleanupOptions?.blocklistMethod;
   const invalid =
     !type ||
+    (missingRoot && !previewOnly) ||
+    (localized && !languages.length) ||
     !name.trim() ||
     !applicationIds.length ||
     !!missing.length ||
@@ -126,6 +175,25 @@ export default function EditJobModal({
     (ids: number[]) => onDraft({ ...job, applicationIds: ids }),
     [job, onDraft]
   );
+  const changeLanguages = useCallback(
+    (value: number[]) => changeCleanup({ name: languageField, value }),
+    [changeCleanup, languageField]
+  );
+  const changeMode = useCallback(
+    ({ value }: { value: MatchMethod }) =>
+      onDraft({
+        ...job,
+        cleanupOptions: {
+          ...defaults,
+          ...cleanupOptions,
+          matchMethod: value,
+          keepTitleLanguages: undefined,
+          keepAudioLanguages: undefined,
+          confirmEnabled: false,
+        },
+      }),
+    [job, onDraft, defaults, cleanupOptions]
+  );
   const selectType = useCallback(
     ({ value }: { value: string }) => {
       const next = types.find((item) => item.id === value);
@@ -133,7 +201,9 @@ export default function EditJobModal({
         onDraft({
           ...job,
           jobType: value,
-          cleanupOptions: undefined,
+          cleanupOptions: next.hasRootFolders
+            ? { ...defaultLocalized, matchMethod: 'audioOnly' }
+            : undefined,
           searchScope: value === 'searchMissing' ? 'onePerProvider' : undefined,
           concurrentSearches: value === 'searchMissing' ? false : undefined,
           name:
@@ -154,12 +224,17 @@ export default function EditJobModal({
           name,
           applicationIds,
           ...(search && { searchScope, concurrentSearches }),
-          cleanupOptions,
+          cleanupOptions:
+            localized && cleanupOptions
+              ? { ...cleanupOptions, matchMethod: method }
+              : cleanupOptions,
           intervalMinutes: intervalText ? Number(intervalText) : null,
         });
     },
     [
       invalid,
+      localized,
+      method,
       saving,
       onSave,
       job.id,
@@ -217,7 +292,9 @@ export default function EditJobModal({
                   <Icon name={icons.ACTIONS} size={22} />
                   {translate(type.nameKey)}
                 </h3>
-                <p id="jobDescription">{translate(type.descriptionKey)}</p>
+                <p id="jobDescription">
+                  {translate(audio ? 'JobAudioOnlyHelp' : type.descriptionKey)}
+                </p>
                 {search && <p>{translate('JobSearchScopeHelp')}</p>}
                 {cleanupOptions && (
                   <>
@@ -272,6 +349,40 @@ export default function EditJobModal({
                 missing={missing}
                 onChange={changeApps}
               />
+              {localized && (
+                <>
+                  <label className={styles.field}>
+                    <span>{translate('JobMatchMethod')}</span>
+                    <SelectInput
+                      name="matchMethod"
+                      value={method}
+                      values={(Object.keys(methodLabels) as MatchMethod[]).map(
+                        (key) => ({
+                          key,
+                          value: translate(methodLabels[key]),
+                          disabled:
+                            key !== 'titleOnly' && !type?.hasRootFolders,
+                        })
+                      )}
+                      onChange={changeMode}
+                    />
+                  </label>
+                  {!type?.hasRootFolders && (
+                    <p role={audio ? 'alert' : undefined}>
+                      <Link to="/settings/mediamanagement">
+                        {translate('JobAudioRootsRequired')}
+                      </Link>
+                    </p>
+                  )}
+                  <JobApplicationPicker
+                    languages={audio ? 'audio' : 'title'}
+                    apps={type?.titleLanguages ?? []}
+                    ids={languages}
+                    missing={[]}
+                    onChange={changeLanguages}
+                  />
+                </>
+              )}
               <label className={styles.field}>
                 <span>{translate('JobInterval')}</span>
                 <TextInput
@@ -359,10 +470,17 @@ export default function EditJobModal({
                   </label>
                   <CheckInput
                     name="confirmEnabled"
+                    isDisabled={
+                      changed || (missingRoot && !cleanupOptions.confirmEnabled)
+                    }
                     value={cleanupOptions.confirmEnabled}
                     helpText={translate('JobConfirmEnabled')}
                     onChange={changeCleanup}
                   />
+                  {changed && (
+                    <p role="status">{translate('JobLanguagePreview')}</p>
+                  )}
+                  {missingRoot && <p>{translate('JobMissingRootPreview')}</p>}
                 </>
               )}
               {error && <p role="alert">{error}</p>}

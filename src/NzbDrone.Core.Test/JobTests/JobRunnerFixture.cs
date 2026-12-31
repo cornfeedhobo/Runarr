@@ -14,12 +14,56 @@ using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.Jobs;
 using NzbDrone.Core.Lifecycle;
 using NzbDrone.Core.Messaging.Events;
+using NzbDrone.Core.RootFolders;
 using NzbDrone.Core.Test.Framework;
 
 namespace NzbDrone.Core.Test.JobTests
 {
     public class JobRunnerFixture : DbTest<JobRepository, Job>
     {
+        [Test]
+        public void cleanup_rechecks_language_ids_by_value()
+        {
+            var audio = new CleanupOptions(KeepAudioLanguages: [8, 1], MatchMethod: "audioOnly");
+            audio.SameSettings(audio with { KeepAudioLanguages = [1, 8] }).Should().BeTrue();
+            audio.SameSettings(audio with { MatchMethod = "titleOnly" }).Should().BeFalse();
+            audio.SameSettings(audio with { KeepAudioLanguages = [2] }).Should().BeFalse();
+            audio.SameSettings(audio with { KeepAudioLanguages = null }).Should().BeFalse();
+            var options = new CleanupOptions(KeepTitleLanguages: [3, 4]);
+            options.SameSettings(new CleanupOptions(KeepTitleLanguages: [3, 4])).Should().BeTrue();
+            options.SameSettings(options with { KeepTitleLanguages = [4] }).Should().BeFalse();
+            options.SameSettings(options with { ConfirmEnabled = true }).Should().BeFalse();
+            options.SameSettings(null).Should().BeFalse();
+        }
+
+        [Test]
+        public void audio_cleanup_skips_due_slot_without_a_root()
+        {
+            var runner = CreateRunner(new RemoveLocalizedReleases(null, null));
+            runner.Handle(new ApplicationStartedEvent());
+            try
+            {
+                var due = DateTime.UtcNow.AddMinutes(1);
+                var job = Subject.Insert(new Job
+                {
+                    Name = "Audio", JobType = RemoveLocalizedReleases.TypeId, ApplicationIds = [1], IntervalMinutes = 1, NextDueUtc = due,
+                    CleanupOptions = new CleanupOptions(MatchMethod: "audioOnly", KeepAudioLanguages: [1], ConfirmEnabled: true)
+                });
+                runner.CheckDue(due.AddSeconds(1));
+                var saved = Subject.Get(job.Id);
+                saved.State.Should().Be(JobState.NeverRun);
+                saved.NextDueUtc.Should().BeCloseTo(due.AddMinutes(1), TimeSpan.FromMilliseconds(1));
+                saved.CleanupOptions.KeepAudioLanguages.Should().Equal(1);
+                saved.CleanupOptions.ConfirmEnabled.Should().BeTrue();
+                Assert.Throws<NzbDroneClientException>(() => runner.Run(job.Id)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+                Subject.ActiveRun(job.Id).Should().BeNull();
+            }
+            finally
+            {
+                runner.Handle(new ApplicationShutdownRequested());
+            }
+        }
+
         [Test]
         public void a_restart_interrupts_unfinished_attempts_without_replaying_them()
         {
@@ -321,7 +365,7 @@ namespace NzbDrone.Core.Test.JobTests
             });
             var events = Mocker.GetMock<IEventAggregator>().Object;
             var scan = new HashedFilenameScan(new ArrQueueReader(Mocker.GetMock<IHttpClient>().Object));
-            var service = new JobService(Subject, apps.Object, events, [handler ?? scan]);
+            var service = new JobService(Subject, apps.Object, events, [handler ?? scan], Mocker.Resolve<RootFolderRepository>());
             return new JobRunner(Subject, service, events, TestLogger);
         }
     }

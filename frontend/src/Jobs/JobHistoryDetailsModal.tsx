@@ -25,6 +25,8 @@ function jobTypeName(type: string) {
   if (type === 'removeWrongSeriesDownloads') {
     return translate('JobRemoveWrongSeriesDownloads');
   }
+  if (type === 'removeLocalizedReleases')
+    return translate('JobRemoveLocalizedReleases');
   return type;
 }
 

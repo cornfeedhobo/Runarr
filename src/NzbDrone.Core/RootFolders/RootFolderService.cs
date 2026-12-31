@@ -9,6 +9,8 @@ using FluentValidation.Results;
 using NLog;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Core.Jobs;
+using NzbDrone.Core.Messaging.Events;
 
 namespace NzbDrone.Core.RootFolders
 {
@@ -22,7 +24,7 @@ namespace NzbDrone.Core.RootFolders
         bool Remove(int id);
     }
 
-    public class RootFolderService(IRootFolderRepository repository, IDiskProvider disk, Logger logger) : IRootFolderService
+    public class RootFolderService(IRootFolderRepository repository, IDiskProvider disk, Logger logger, IEventAggregator events) : IRootFolderService
     {
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
         private readonly SemaphoreSlim _slots = new(4);
@@ -58,7 +60,16 @@ namespace NzbDrone.Core.RootFolders
             return status;
         }
 
-        public bool Remove(int id) => repository.Remove(id);
+        public bool Remove(int id)
+        {
+            var (removed, changed) = repository.Remove(id);
+            if (changed)
+            {
+                events.PublishEvent(new JobsUpdatedEvent());
+            }
+
+            return removed;
+        }
 
         private static ValidationException Invalid(string message) => new(new[] { new ValidationFailure("Path", message) });
 

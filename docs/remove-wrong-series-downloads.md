@@ -218,8 +218,10 @@ still run.
 
 After an accepted action, Runarr can recheck a remaining entry once after
 two seconds. It does not repeat the removal request for that transfer in
-the same run. After **Unconfirmed** or **Interrupted**, check both systems
-before scheduling another run. A later run evaluates the queue again.
+the same run. After **Unconfirmed** or **Interrupted**, check both systems.
+Runarr remembers unresolved requests across restarts and shares this
+protection with **Remove releases in non-preferred languages**.
+See [Resolve a pending action](remove-releases-in-non-preferred-languages.html#resolve-a-pending-action).
 
 ## API example
 

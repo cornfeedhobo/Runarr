@@ -217,6 +217,8 @@ export default function MediaManagement() {
                   {translate('RemoveRootFolderMessage', {
                     path: deleting.path,
                   })}
+                  {roots?.length === 1 &&
+                    ` ${translate('RemoveLastRootWarning')}`}
                 </span>
               }
               confirmLabel={translate('Remove')}

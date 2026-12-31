@@ -7,25 +7,35 @@ using FluentValidation.Results;
 using NzbDrone.Core.Applications;
 using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.Messaging.Events;
+using NzbDrone.Core.RootFolders;
 
 namespace NzbDrone.Core.Jobs
 {
     public class JobService
     {
         private readonly IJobRepository _jobs;
+        private readonly IRootFolderRepository _roots;
         private readonly IApplicationsRepository _applications;
         private readonly IEventAggregator _events;
         private readonly Dictionary<string, IJobHandler> _handlers;
 
-        public JobService(IJobRepository jobs, IApplicationsRepository applications, IEventAggregator events, IEnumerable<IJobHandler> handlers)
+        public JobService(IJobRepository jobs, IApplicationsRepository applications, IEventAggregator events, IEnumerable<IJobHandler> handlers, IRootFolderRepository roots)
         {
             _jobs = jobs;
+            _roots = roots;
             _applications = applications;
             _events = events;
             _handlers = handlers.ToDictionary(h => h.Type.Id);
         }
 
-        public IEnumerable<JobType> Types => _handlers.Values.Select(h => h.Type);
+        public IEnumerable<JobType> Types => _handlers.Values.Select(h =>
+            h.Type.Id == RemoveLocalizedReleases.TypeId ? h.Type with { HasRootFolders = _roots.HasItems() } : h.Type);
+
+        public string[] AudioRoots(Job job) => job.JobType == RemoveLocalizedReleases.TypeId && job.CleanupOptions?.KeepAudioLanguages != null
+            ? _roots.All().OrderBy(r => r.Id).Select(r => r.Path).ToArray()
+            : null;
+
+        public RemotePathMapping[] Mappings(int applicationId) => _roots.Mappings(applicationId);
 
         public IJobHandler Handler(string type)
         {
@@ -83,7 +93,28 @@ namespace NzbDrone.Core.Jobs
                 throw new ValidationException(new[] { new ValidationFailure("SearchScope", "Select a supported search scope") });
             }
 
-            if (type == RemoveWrongSeriesDownloads.TypeId && cleanupOptions?.IsValid() == false)
+            var requireRoot = false;
+            if (type == RemoveLocalizedReleases.TypeId)
+            {
+                cleanupOptions = cleanupOptions?.Normalized();
+                if (cleanupOptions?.ValidLanguages() != true || !cleanupOptions.IsValid())
+                {
+                    throw new ValidationException(new[] { new ValidationFailure("CleanupOptions", "Choose Title only or Audio only, select languages for that method alone and choose valid cleanup actions.") });
+                }
+
+                var unchangedPreview = job.JobType == type && job.CleanupOptions != null && !cleanupOptions.ConfirmEnabled &&
+                    cleanupOptions.SameSettings(job.CleanupOptions with { ConfirmEnabled = false }) &&
+                    name.Trim() == job.Name && intervalMinutes == job.IntervalMinutes &&
+                    applicationIds != null && applicationIds.SequenceEqual(job.ApplicationIds);
+                requireRoot = cleanupOptions.KeepAudioLanguages != null && !unchangedPreview;
+
+                if (id.HasValue && !cleanupOptions.SameSelection(job.CleanupOptions))
+                {
+                    cleanupOptions = cleanupOptions with { ConfirmEnabled = false };
+                }
+            }
+
+            if (type == RemoveWrongSeriesDownloads.TypeId && (cleanupOptions?.IsValid() == false || cleanupOptions?.HasLanguageOptions() == true))
             {
                 throw new ValidationException(new[] { new ValidationFailure("CleanupOptions", "Select a supported removal method and blocklist option.") });
             }
@@ -106,13 +137,13 @@ namespace NzbDrone.Core.Jobs
             job.JobType = type;
             job.SearchScope = type == Job.SearchType ? searchScope ?? Job.DefaultScope : null;
             job.ConcurrentSearches = type == Job.SearchType ? concurrentSearches ?? false : null;
-            job.CleanupOptions = type == RemoveWrongSeriesDownloads.TypeId ? cleanupOptions ?? new CleanupOptions() : null;
+            job.CleanupOptions = type is RemoveWrongSeriesDownloads.TypeId or RemoveLocalizedReleases.TypeId ? cleanupOptions ?? new CleanupOptions() : null;
             job.ApplicationIds = applicationIds;
-            if (id == null)
+            if (id == null && !requireRoot)
             {
                 _jobs.Insert(job);
             }
-            else if (!_jobs.TrySave(job))
+            else if (!_jobs.TrySave(job, requireRoot: requireRoot))
             {
                 Conflict(job.Id);
             }

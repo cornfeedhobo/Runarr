@@ -34,10 +34,24 @@ interface Download {
   reason: string;
 }
 
+export type MatchMethod = 'titleOnly' | 'audioOnly';
+
+export const methodLabels = {
+  titleOnly: 'JobTitleOnly',
+  audioOnly: 'JobAudioOnly',
+};
+
 export interface CleanupOptions {
+  matchMethod?: MatchMethod;
   removalMethod: string;
   blocklistMethod: string;
   confirmEnabled: boolean;
+  keepTitleLanguages?: number[];
+  keepAudioLanguages?: number[];
+}
+
+export function matchMethod(options?: CleanupOptions): MatchMethod {
+  return options?.matchMethod ?? 'titleOnly';
 }
 
 interface CleanupShow {
@@ -58,6 +72,20 @@ interface CleanupItem extends Download {
   client: string;
   intended?: CleanupShow;
   alternative?: CleanupShow;
+  localized?: {
+    match: string;
+    translation?: string;
+    languageId?: number;
+    languageName?: string;
+    audioLanguages?: string[];
+    conflicts?: CleanupShow[];
+    profile?: string;
+    protectingFormat?: string;
+    protectingLanguage?: string;
+    episodes?: { id: number; season: number; number: number }[];
+    eligible: boolean;
+    replacement: string;
+  };
   episodes?: {
     season: number;
     number: number;
@@ -81,6 +109,12 @@ export interface HistoryDetail extends HistoryRow {
     options?: CleanupOptions;
     failure?: CleanupFailure;
     evaluated: number;
+    matched?: number;
+    eligible?: number;
+    pendingReferences?: string[];
+    titleLanguageNames?: string[];
+    keepTitleLanguageNames?: string[];
+    keepAudioLanguageNames?: string[];
     attempted: number;
     unevaluated: number;
     cleared: number;

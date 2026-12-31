@@ -21,7 +21,7 @@ RUN for project in NzbDrone.Console/Runarr.Console NzbDrone.Mono/Runarr.Mono; do
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app/bin
-RUN apt-get update && apt-get install -y --no-install-recommends curl \
+RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o app -g app /config \
     && echo 'UpdateMethod=Docker' > /app/package_info

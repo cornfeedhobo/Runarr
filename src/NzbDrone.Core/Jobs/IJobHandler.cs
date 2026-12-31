@@ -1,19 +1,24 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using NzbDrone.Core.Applications;
+using NzbDrone.Core.RootFolders;
 
 namespace NzbDrone.Core.Jobs
 {
-    public record JobType(string Id, string NameKey, string DescriptionKey, string[] Implementations);
+    public record TitleLanguage(int Id, string Name);
+    public record JobType(string Id, string NameKey, string DescriptionKey, string[] Implementations,
+                          [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TitleLanguage[] TitleLanguages = null,
+                          [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? HasRootFolders = null);
 
     public interface IJobHandler
     {
         JobType Type { get; }
     }
 
-    public record AppJobContext(HashSet<(string Client, string Id)> Attempted, Func<bool> Current, CleanupOptions CleanupOptions = null);
+    public record AppJobContext(HashSet<(string Client, string Id)> Attempted, Func<bool> Current, CleanupOptions CleanupOptions = null, int ApplicationId = 0, int RunId = 0, string[] AudioRoots = null, RemotePathMapping[] Mappings = null);
 
     public interface IAppJobHandler : IJobHandler
     {

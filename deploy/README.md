@@ -5,6 +5,13 @@ deployments store settings, credentials, job history and SQLite data in `/config
 Keep one instance per database. Set up authentication in the UI before
 exposing Runarr to other users.
 
+The container includes FFmpeg. For a standalone installation, put
+`ffprobe` on Runarr's PATH to use the localized job's audio check.
+Mount completed downloads read-only and register the local path under
+Settings → Media Management. If Sonarr sees a different path, add a
+Remote Path Mapping for that application. Two Sonarr containers can
+both report `/downloads` and map it to separate Runarr mounts.
+
 ## Published releases
 
 Each release includes one Linux image tag for AMD64 and ARM64. The Helm

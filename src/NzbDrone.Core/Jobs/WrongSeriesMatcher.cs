@@ -17,6 +17,8 @@ namespace NzbDrone.Core.Jobs
 
         public static string Key(string text) => new string((text ?? "").Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
 
+        public static string StripExtension(string name) => Extension.Replace(name, "");
+
         public static ReleasePart Parse(string name)
         {
             if (string.IsNullOrWhiteSpace(name) || name.Length > 512 || name.Any(char.IsControl) || name.IndexOfAny(['/', '\\', '@', '=', ':']) >= 0)
@@ -24,7 +26,7 @@ namespace NzbDrone.Core.Jobs
                 return null;
             }
 
-            var match = Episode.Match(Extension.Replace(name, "").Replace('.', ' ').Replace('_', ' ').Trim());
+            var match = Episode.Match(StripExtension(name).Replace('.', ' ').Replace('_', ' ').Trim());
             if (!match.Success || !int.TryParse(match.Groups[2].Value, out var season) || !int.TryParse(match.Groups[3].Value, out var number))
             {
                 return null;

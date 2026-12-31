@@ -56,15 +56,33 @@ namespace NzbDrone.Core.Jobs
 
     public record CleanupShow(string Title, int TvdbId, int? TvmazeId = null);
     public record CleanupEpisode(int Season, int Number, string Title, string IntendedTitle);
+    public record AffectedEpisode(int Id, int Season, int Number);
+    public record LocalizedDecision(string Match, string Translation = null, int? LanguageId = null, string LanguageName = null,
+                                    CleanupShow[] Conflicts = null, string Profile = null, string ProtectingFormat = null,
+                                    AffectedEpisode[] Episodes = null, bool Eligible = false, string Replacement = "notRequested", string[] AudioLanguages = null,
+                                    string ProtectingLanguage = null);
+
     public record CleanupItem(string Reference, string Title, string Client, string Outcome, string Reason,
                               string Sonarr = "notAttempted", string Downloader = "notAttempted",
                               CleanupShow Intended = null, CleanupShow Alternative = null, CleanupEpisode[] Episodes = null,
-                              CleanupFailure Failure = null, CleanupFailure VerificationFailure = null);
+                              CleanupFailure Failure = null, CleanupFailure VerificationFailure = null, LocalizedDecision Localized = null)
+    {
+        internal string Snapshot { get; init; }
+    }
 
     public record CleanupEvidence(List<CleanupItem> Items, CleanupOptions Options = null)
     {
         public CleanupFailure Failure { get; set; }
-        public int Evaluated => Items.Count(i => i.Alternative != null || i.Reason is "intendedMatch" or "ambiguous");
+        public List<string> PendingReferences { get; set; }
+        private static string[] Names(int[] ids) => ids?.Where(SonarrTitleLanguages.Known).Select(id => SonarrTitleLanguages.All[id - 1].Name).ToArray();
+        public string[] TitleLanguageNames => Names(Options?.TitleLanguages);
+        public string[] KeepTitleLanguageNames => Names(Options?.KeepTitleLanguages);
+        public string[] KeepAudioLanguageNames => Names(Options?.KeepAudioLanguages);
+        private static bool EvaluatedLanguage(CleanupItem item) => item.Localized is { Match: not "audioCandidate" };
+        private bool HasLocalizedResults => Options?.HasLanguageOptions() == true && (Failure == null || Items.Any(EvaluatedLanguage));
+        public int? Matched => !HasLocalizedResults || Options.EffectiveMethod == "audioOnly" ? null : Items.Count(i => i.Localized?.Match == "matched");
+        public int? Eligible => !HasLocalizedResults ? null : Items.Count(i => i.Localized?.Eligible == true);
+        public int Evaluated => Items.Count(i => EvaluatedLanguage(i) || i.Alternative != null || i.Reason is "intendedMatch" or "ambiguous");
         public int Attempted => Items.Count(i => i.Sonarr != "notAttempted");
         public int Unevaluated => Items.Count(i => i.Outcome == "unevaluated");
         public int Cleared => Items.Count(i => i.Outcome == "cleared");

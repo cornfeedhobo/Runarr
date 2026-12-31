@@ -139,14 +139,15 @@ namespace NzbDrone.Core.Jobs
             }).ToList();
 
             job.NextDueUtc = JobSchedule.Next(job, now);
-            if (!_ready || results.All(r => r.ApplicationName == null))
+            var roots = _service.AudioRoots(job);
+            if (!_ready || results.All(r => r.ApplicationName == null) || roots is { Length: 0 })
             {
                 if (expectedDue.HasValue)
                 {
                     return _ready && Save(job, expectedDue);
                 }
 
-                throw new NzbDroneClientException(HttpStatusCode.Conflict, "Runner or applications unavailable");
+                throw new NzbDroneClientException(HttpStatusCode.Conflict, roots is { Length: 0 } ? "Add a download root in Settings → Media Management." : "Runner or applications unavailable");
             }
 
             job.State = JobState.Waiting;
@@ -167,7 +168,7 @@ namespace NzbDrone.Core.Jobs
             _events.PublishEvent(new JobsUpdatedEvent());
             try
             {
-                Task.Run(() => Execute(job, run, results, handler)).LogExceptions();
+                Task.Run(() => Execute(job, run, results, handler, roots)).LogExceptions();
             }
             catch (Exception)
             {
@@ -188,7 +189,7 @@ namespace NzbDrone.Core.Jobs
             return true;
         }
 
-        private async Task Execute(Job job, JobRun run, List<JobRunApp> apps, IJobHandler handler)
+        private async Task Execute(Job job, JobRun run, List<JobRunApp> apps, IJobHandler handler, string[] roots)
         {
             job.State = run.State = JobState.Running;
             run.StartedAt = DateTime.UtcNow;
@@ -212,10 +213,13 @@ namespace NzbDrone.Core.Jobs
                 try
                 {
                     var app = _service.Target(result.ApplicationId.Value, handler.Type) ?? throw new ScanException("missingTarget");
+                    var mappings = roots == null ? null : _service.Mappings(app.Id);
                     bool Current()
                     {
                         var definition = _service.Get(job.Id);
-                        return definition.JobType == job.JobType && definition.CleanupOptions == job.CleanupOptions && definition.ApplicationIds.Contains(app.Id) &&
+                        return definition.JobType == job.JobType && (roots == null ||
+                            (roots.SequenceEqual(_service.AudioRoots(job)) && mappings.SequenceEqual(_service.Mappings(app.Id)))) &&
+                            (job.CleanupOptions?.SameSettings(definition.CleanupOptions) ?? definition.CleanupOptions == null) && definition.ApplicationIds.Contains(app.Id) &&
                             app.Settings is SonarrSettings saved && _service.Target(app.Id, handler.Type)?.Settings is SonarrSettings current &&
                             current.BaseUrl == saved.BaseUrl && current.ApiKey == saved.ApiKey &&
                             current.AuthUsername == saved.AuthUsername && current.AuthPassword == saved.AuthPassword &&
@@ -223,7 +227,7 @@ namespace NzbDrone.Core.Jobs
                             current.NzbDavApiKey == saved.NzbDavApiKey;
                     }
 
-                    await ((IAppJobHandler)handler).Execute((IApplicationSettings)app.Settings, evidence, new AppJobContext(attempted, Current, job.CleanupOptions), _stop.Token);
+                    await ((IAppJobHandler)handler).Execute((IApplicationSettings)app.Settings, evidence, new AppJobContext(attempted, Current, job.CleanupOptions, app.Id, run.Id, roots, mappings), _stop.Token);
                 }
                 catch (OperationCanceledException) when (_stop.IsCancellationRequested)
                 {
@@ -248,7 +252,7 @@ namespace NzbDrone.Core.Jobs
                 result.State = evidence.Cleanup switch
                 {
                     { Failure: not null, Attempted: 0 } => JobState.Failed,
-                    { } cleanup when cleanup.Failed + cleanup.Unconfirmed > 0 || evidence.Reason != null => JobState.Partial,
+                    { } cleanup when cleanup.Failed + cleanup.Unconfirmed > 0 || cleanup.PendingReferences?.Count > 0 || evidence.Reason != null => JobState.Partial,
                     null when evidence.Counts == null => JobState.Failed,
                     null when evidence.Counts.Unchecked > 0 => JobState.Partial,
                     _ => JobState.Succeeded

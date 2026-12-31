@@ -84,6 +84,46 @@ namespace NzbDrone.Integration.Test.ApiTests
         }
 
         [Test]
+        public async Task last_root_disarms_audio_even_after_restore_and_restart()
+        {
+            await using var server = WebApplication.CreateBuilder().Build();
+            server.MapGet("/api/v3/system/status", () => new { version = "4.0.0" });
+            server.Urls.Add("http://127.0.0.1:0");
+            await server.StartAsync();
+            using var client = new HttpClient { BaseAddress = new Uri(RootUrl + "api/v1/") };
+            client.DefaultRequestHeaders.Add("X-Api-Key", ApiKey);
+            var app = await client.PostAsJsonAsync("applications", new
+            {
+                name = "Sonarr", implementation = "Sonarr", configContract = "SonarrSettings",
+                fields = new[] { new { name = "baseUrl", value = server.Urls.Single() }, new { name = "apiKey", value = "secret" } }
+            });
+            var appId = (int)(await app.Content.ReadFromJsonAsync<JsonNode>())["id"];
+            var path = GetTempDirectory("downloads");
+            var root = await client.PostAsJsonAsync("rootfolder", new { path });
+            var job = await client.PostAsJsonAsync("jobs", new
+            {
+                name = "Audio", jobType = "removeLocalizedReleases", applicationIds = new[] { appId }, intervalMinutes = 60,
+                cleanupOptions = new { matchMethod = "audioOnly", keepAudioLanguages = new[] { 1 }, confirmEnabled = true }
+            });
+            job.EnsureSuccessStatusCode();
+            var url = job.Headers.Location;
+            Directory.Move(path, path + "-offline");
+            ((bool)(await client.GetFromJsonAsync<JsonNode>(root.Headers.Location))["accessible"]).Should().BeFalse();
+            ((bool)(await client.GetFromJsonAsync<JsonNode>(url))["cleanupOptions"]["confirmEnabled"]).Should().BeTrue();
+            Directory.Move(path + "-offline", path);
+            (await client.DeleteAsync(root.Headers.Location)).EnsureSuccessStatusCode();
+            var added = await client.PostAsJsonAsync("rootfolder", new { path });
+            added.EnsureSuccessStatusCode();
+            _runner.Restart();
+            var restored = await client.GetFromJsonAsync<JsonNode>(url);
+            ((bool)restored["cleanupOptions"]["confirmEnabled"]).Should().BeFalse();
+            ((int)restored["intervalMinutes"]).Should().Be(60);
+            (await client.DeleteAsync(url)).EnsureSuccessStatusCode();
+            (await client.DeleteAsync(added.Headers.Location)).EnsureSuccessStatusCode();
+            (await client.DeleteAsync($"applications/{appId}")).EnsureSuccessStatusCode();
+        }
+
+        [Test]
         public async Task local_roots()
         {
             using var client = new HttpClient { BaseAddress = new Uri(RootUrl + "api/v1/") };

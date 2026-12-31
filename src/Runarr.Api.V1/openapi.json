@@ -3136,6 +3136,24 @@
   },
   "components": {
     "schemas": {
+      "AffectedEpisode": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "season": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiInfoResource": {
         "type": "object",
         "properties": {
@@ -3383,6 +3401,49 @@
           "failure": {
             "$ref": "#/components/schemas/CleanupFailure"
           },
+          "pendingReferences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "titleLanguageNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "readOnly": true
+          },
+          "keepTitleLanguageNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "readOnly": true
+          },
+          "keepAudioLanguageNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "readOnly": true
+          },
+          "matched": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true,
+            "readOnly": true
+          },
+          "eligible": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true,
+            "readOnly": true
+          },
           "evaluated": {
             "type": "integer",
             "format": "int32",
@@ -3494,6 +3555,9 @@
           },
           "verificationFailure": {
             "$ref": "#/components/schemas/CleanupFailure"
+          },
+          "localized": {
+            "$ref": "#/components/schemas/LocalizedDecision"
           }
         },
         "additionalProperties": false
@@ -3511,6 +3575,34 @@
           },
           "confirmEnabled": {
             "type": "boolean"
+          },
+          "titleLanguages": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": true
+          },
+          "keepAudioLanguages": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": true
+          },
+          "matchMethod": {
+            "type": "string",
+            "nullable": true
+          },
+          "keepTitleLanguages": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4446,6 +4538,17 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "titleLanguages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TitleLanguage"
+            },
+            "nullable": true
+          },
+          "hasRootFolders": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4525,6 +4628,69 @@
             "nullable": true
           },
           "value": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "LocalizedDecision": {
+        "type": "object",
+        "properties": {
+          "match": {
+            "type": "string",
+            "nullable": true
+          },
+          "translation": {
+            "type": "string",
+            "nullable": true
+          },
+          "languageId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "languageName": {
+            "type": "string",
+            "nullable": true
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CleanupShow"
+            },
+            "nullable": true
+          },
+          "profile": {
+            "type": "string",
+            "nullable": true
+          },
+          "protectingFormat": {
+            "type": "string",
+            "nullable": true
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AffectedEpisode"
+            },
+            "nullable": true
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "replacement": {
+            "type": "string",
+            "nullable": true
+          },
+          "audioLanguages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "protectingLanguage": {
             "type": "string",
             "nullable": true
           }
@@ -5176,6 +5342,20 @@
             "type": "string",
             "format": "date-span",
             "readOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "TitleLanguage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

@@ -94,14 +94,10 @@ namespace NzbDrone.Core.Jobs
             }
         }
 
-        protected async Task<List<T>> Pages<T>(IApplicationSettings app, bool missing, bool includeEpisode, Func<T, int?> queueId, CancellationToken token)
+        protected Task<List<T>> Pages<T>(IApplicationSettings app, bool missing, bool includeEpisode, Func<T, int?> queueId, CancellationToken token)
         {
             var flag = app is SonarrSettings ? "includeUnknownSeriesItems" : "includeUnknownMovieItems";
-            var ids = new HashSet<int>();
-            var rows = new List<T>();
-            var size = 100;
-            int? total = null;
-            for (var page = 1; ; page++)
+            HttpRequestBuilder Page(int page, int size)
             {
                 var request = missing ? Request(app, "wanted/missing").AddQueryParam("monitored", "true") : Request(app, "queue");
                 request.AddQueryParam("page", page).AddQueryParam("pageSize", size);
@@ -114,28 +110,42 @@ namespace NzbDrone.Core.Jobs
                     }
                 }
 
-                var data = await Read<PageData<T>>(request, token);
+                return request;
+            }
+
+            return Pages<T>(Page, missing ? null : queueId, missing ? "incompleteLibrary" : "incompleteQueue", null, token);
+        }
+
+        protected async Task<List<T>> Pages<T>(Func<int, int, HttpRequestBuilder> request, Func<T, int?> queueId, string incomplete, string endpoint, CancellationToken token)
+        {
+            var ids = new HashSet<int>();
+            var rows = new List<T>();
+            var size = 100;
+            int? total = null;
+            for (var page = 1; ; page++)
+            {
+                var data = await Read<PageData<T>>(request(page, size), token, endpoint);
                 if (data.Records == null || data.TotalRecords is null or < 0 || data.PageSize <= 0)
                 {
-                    throw new ScanException("invalidResponse");
+                    throw new ScanException("invalidResponse", endpoint);
                 }
 
                 total ??= data.TotalRecords;
                 if (data.Page != page || data.TotalRecords != total || (page > 1 && size != data.PageSize) ||
                     data.Records.Length != Math.Min(data.PageSize, total.Value - rows.Count))
                 {
-                    throw new ScanException(missing ? "incompleteLibrary" : "incompleteQueue");
+                    throw new ScanException(incomplete, endpoint);
                 }
 
                 size = data.PageSize;
                 foreach (var row in data.Records)
                 {
-                    if (!missing)
+                    if (queueId != null)
                     {
-                        var id = queueId(row) ?? throw new ScanException("invalidResponse");
+                        var id = queueId(row) ?? throw new ScanException("invalidResponse", endpoint);
                         if (!ids.Add(id))
                         {
-                            throw new ScanException("incompleteQueue");
+                            throw new ScanException(incomplete, endpoint);
                         }
                     }
 

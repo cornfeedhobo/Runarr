@@ -1,12 +1,12 @@
 import React, { useCallback } from 'react';
 import CheckInput from 'Components/Form/CheckInput';
 import Link from 'Components/Link/Link';
-import Application from 'typings/Application';
 import translate from 'Utilities/String/translate';
 import styles from './Jobs.css';
 
 interface Props {
-  apps: Application[];
+  apps: { id: number; name: string; implementation?: string }[];
+  languages?: 'title' | 'audio';
   ids: number[];
   missing: number[];
   onChange: (ids: number[]) => void;
@@ -14,6 +14,7 @@ interface Props {
 
 export default function JobApplicationPicker({
   apps,
+  languages,
   ids,
   missing,
   onChange,
@@ -25,12 +26,19 @@ export default function JobApplicationPicker({
     },
     [ids, onChange]
   );
-  const select = useCallback(
-    () => onChange(apps.map((app) => app.id)),
-    [apps, onChange]
-  );
-  const clear = useCallback(() => onChange([]), [onChange]);
-  let summary = translate('JobSelectApp');
+  const select = useCallback(() => {
+    if (ids.length !== apps.length || missing.length)
+      onChange(apps.map((app) => app.id));
+  }, [apps, ids, missing, onChange]);
+  const clear = useCallback(() => {
+    if (ids.length) onChange([]);
+  }, [ids, onChange]);
+  const [prefix, label] = {
+    title: ['language', 'JobKeepTitleLanguages'],
+    audio: ['audio', 'JobKeepAudioLanguages'],
+    apps: ['app', 'Applications'],
+  }[languages ?? 'apps'];
+  let summary = translate(languages ? 'JobSelectLanguages' : 'JobSelectApp');
   if (ids.length === 1)
     summary =
       apps.find((a) => a.id === ids[0])?.name ||
@@ -39,12 +47,12 @@ export default function JobApplicationPicker({
 
   return (
     <div className={styles.field}>
-      <span id="appLabel">{translate('Applications')}</span>
+      <span id={`${prefix}Label`}>{translate(label)}</span>
       <div>
         <details className={styles.picker}>
           <summary
-            id="appSummary"
-            aria-labelledby="appLabel appSummary"
+            id={`${prefix}Summary`}
+            aria-labelledby={`${prefix}Label ${prefix}Summary`}
             title={summary}
           >
             {summary}
@@ -63,7 +71,11 @@ export default function JobApplicationPicker({
                 key={app.id}
                 name={String(app.id)}
                 value={ids.includes(app.id)}
-                helpText={`${app.name} · ${app.implementation}`}
+                helpText={
+                  app.implementation
+                    ? `${app.name} · ${app.implementation}`
+                    : app.name
+                }
                 onChange={toggle}
               />
             ))}
@@ -78,7 +90,7 @@ export default function JobApplicationPicker({
             ))}
           </div>
         </details>
-        {!apps.length && (
+        {!languages && !apps.length && (
           <p>
             {translate('JobConnect')}
             <br />

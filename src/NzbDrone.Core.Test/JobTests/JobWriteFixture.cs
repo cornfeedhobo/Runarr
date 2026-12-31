@@ -35,7 +35,7 @@ namespace NzbDrone.Core.Test.JobTests
         [Test]
         public void checkpoints_keep_edits_and_skip_elapsed_slots_on_the_new_schedule()
         {
-            var job = Subject.Insert(new Job { Name = "Original", ApplicationIds = [1] });
+            var job = Subject.Insert(new Job { Name = "Original", ApplicationIds = [1], JobType = RemoveLocalizedReleases.TypeId, CleanupOptions = new CleanupOptions(ConfirmEnabled: true, KeepTitleLanguages: [3]) });
             job.State = JobState.Waiting;
             var run = new JobRun { JobId = job.Id, JobName = job.Name, JobType = job.JobType, Trigger = "manual", State = job.State };
             var app = new JobRunApp { ApplicationId = 1, State = job.State };
@@ -43,6 +43,7 @@ namespace NzbDrone.Core.Test.JobTests
 
             var edit = Subject.Get(job.Id);
             edit.Name = "Edited";
+            edit.CleanupOptions = edit.CleanupOptions with { ConfirmEnabled = false };
             edit.ApplicationIds = [2];
             Subject.TrySave(edit).Should().BeTrue();
             job.State = run.State = app.State = JobState.Running;
@@ -59,6 +60,8 @@ namespace NzbDrone.Core.Test.JobTests
 
             var saved = Subject.Get(job.Id);
             saved.Name.Should().Be("Edited");
+            saved.CleanupOptions.ConfirmEnabled.Should().BeFalse();
+            Subject.TrySave(edit).Should().BeFalse();
             saved.ApplicationIds.Should().Equal(2);
             saved.State.Should().Be(JobState.Succeeded);
             saved.NextDueUtc.Should().Be(now.AddMinutes(10));

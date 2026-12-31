@@ -10,6 +10,7 @@ Runarr runs jobs against Sonarr and Radarr, on demand or on a schedule.
 | [Find imports with hashed filenames](find-imports-with-hashed-filenames.html) | Sonarr and Radarr | Read-only. Reports downloads whose filenames may prevent automatic import. |
 | [Search for Missing content](search-for-missing-content.html) | Sonarr and Radarr | Starts searches that can trigger downloads. Sonarr searches whole seasons. |
 | [Remove wrong-series downloads](remove-wrong-series-downloads.html) | Sonarr | Previews by default. Once enabled, it can clear queue entries, delete downloaded files, blocklist releases or trigger replacement searches. |
+| [Remove releases in non-preferred languages](remove-releases-in-non-preferred-languages.html) | Sonarr | Choose whether to check translated titles or audio tracks. A match on your keep list protects the whole download. Enabling cleanup can delete downloads and request replacements. |
 
 ## Connect an app
 
@@ -40,7 +41,13 @@ means Runarr could not read the directory. A dash means the free space
 is unknown. Zero means the volume is full.
 
 **Remove** stops tracking the selected path after confirmation, even if
-the directory is offline. Files stay on disk.
+the directory is offline. Files stay on disk. Removing the last root returns
+all audio cleanup jobs to preview. Adding a root again lets them run in
+preview until you explicitly enable cleanup. Temporary loss of access
+leaves confirmation unchanged.
+
+For [audio checks](remove-releases-in-non-preferred-languages.html#how-runarr-compares-languages),
+add the completed download directory as a root folder.
 
 ### Remote Path Mappings
 
@@ -58,7 +65,14 @@ If Sonarr Anime reports `/downloads/Show/episode.mkv`, Runarr reads
 `/mnt/anime/Show/episode.mkv`. Each application has its own mappings.
 The most specific matching directory wins.
 
-To remove a mapped root folder, edit or remove its mappings first.
+Once an application has mappings, **Audio only** skips downloads with any
+unmapped file. Map every directory you use, including paths that stay the
+same. Removing the last mapping restores direct paths for that application.
+**Title only** ignores mappings.
+
+Adding, changing or removing a mapping returns affected audio jobs to
+preview. Review a run before enabling cleanup again. To remove a mapped
+root folder, edit or remove its mappings first.
 
 ## Run and schedule jobs
 

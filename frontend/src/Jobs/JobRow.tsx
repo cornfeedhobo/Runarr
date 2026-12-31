@@ -13,6 +13,7 @@ import TableRow from 'Components/Table/TableRow';
 import { icons, kinds, sizes } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import { JobSettings } from './EditJobModal';
+import { matchMethod, methodLabels } from './JobHistoryTypes';
 import styles from './Jobs.css';
 
 export interface Job extends JobSettings {
@@ -33,6 +34,7 @@ const states = {
   running: ['JobRunning', icons.SPINNER, kinds.INFO],
   some: ['JobSomeMissing', icons.WARNING, kinds.WARNING],
   missing: ['JobAllMissing', icons.FATAL, kinds.DANGER],
+  roots: ['JobAudioRootsMissing', icons.WARNING, kinds.WARNING],
 } as const;
 
 function Status({ status }: { status: keyof typeof states }) {
@@ -61,6 +63,7 @@ interface Props {
   type: string;
   columns: Column[];
   pending: boolean;
+  missingRoots: boolean;
   onRun: (job: Job) => void;
   onEdit: (job: Job) => void;
 }
@@ -70,6 +73,7 @@ export default function JobRow({
   type,
   columns,
   pending,
+  missingRoots,
   onRun,
   onEdit,
 }: Props) {
@@ -77,6 +81,7 @@ export default function JobRow({
   const busy = pending || isBusy(job);
   let status: keyof typeof states = 'ready';
   if (busy) status = job.state === 'running' ? 'running' : 'waiting';
+  else if (missingRoots) status = 'roots';
   else if (!job.targetAvailable) status = 'missing';
   else if (job.applications.some((a) => !a.name)) status = 'some';
   const names = job.applications.map(
@@ -86,7 +91,11 @@ export default function JobRow({
   const run = useCallback(() => onRun(job), [job, onRun]);
   const close = useCallback(() => setShowApps(false), []);
   const open = useCallback(() => setShowApps(true), []);
-  const reason = job.targetAvailable ? '' : translate('JobAllMissing');
+  let reason = job.targetAvailable ? '' : translate('JobAllMissing');
+  if (missingRoots) reason = translate('JobAudioRootsRequired');
+  if (job.jobType === 'removeLocalizedReleases') {
+    type += ` · ${translate(methodLabels[matchMethod(job.cleanupOptions)])}`;
+  }
   const disabled = busy ? translate('JobLocked') : reason;
   const cells: Record<string, React.ReactNode> = {
     status: <Status status={status} />,
@@ -96,7 +105,8 @@ export default function JobRow({
       </Link>
     ),
     type:
-      job.jobType === 'removeWrongSeriesDownloads' &&
+      (job.jobType === 'removeWrongSeriesDownloads' ||
+        job.jobType === 'removeLocalizedReleases') &&
       !job.cleanupOptions?.confirmEnabled
         ? `${type} · ${translate('JobCleanupPreviewOnly')}`
         : type,

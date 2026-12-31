@@ -28,11 +28,40 @@ namespace NzbDrone.Core.Test.JobTests
             System.Text.Json.JsonSerializer.Deserialize<AppEvidence>("{}").Cleanup.Should().BeNull();
         }
 
+        [Test]
+        public void only_completed_audio_checks_contribute_language_decisions()
+        {
+            var audio = new CleanupOptions(MatchMethod: "audioOnly", KeepAudioLanguages: [1]);
+            var report = new CleanupEvidence([], audio);
+            report.Eligible.Should().Be(0);
+            report.Matched.Should().BeNull();
+            report.Failure = new CleanupFailure("queue", "timeout");
+            report.Eligible.Should().BeNull();
+            var item = new CleanupItem("a", "Show", "client", "kept", "incompleteOwnership", Localized: new LocalizedDecision("audioCandidate"));
+            report.Items.Add(item);
+            report.Evaluated.Should().Be(0);
+            report.Eligible.Should().BeNull();
+            var decision = new LocalizedDecision("audioChecked", AudioLanguages: ["Japanese"], ProtectingFormat: "Original", ProtectingLanguage: "Japanese");
+            report.Items.Add(item with { Reason = "protectedLanguage", Localized = decision });
+            report.Evaluated.Should().Be(1);
+            report.Eligible.Should().Be(0);
+            report.Items.Add(item with { Reason = "localizedRemoved", Sonarr = "removed", Localized = new LocalizedDecision("audioChecked", Eligible: true) });
+            report.Evaluated.Should().Be(2);
+            report.Eligible.Should().Be(1);
+            report.Attempted.Should().Be(1);
+            report.Matched.Should().BeNull();
+        }
+
         [TestCase(1, Job.SearchType)]
         [TestCase(2, Job.SearchType)]
         [TestCase(1, RemoveWrongSeriesDownloads.TypeId)]
         [TestCase(2, RemoveWrongSeriesDownloads.TypeId)]
-        public void evidence_survives_job_changes_without_scan_counts(int count, string type)
+        [TestCase(1, RemoveLocalizedReleases.TypeId)]
+        [TestCase(2, RemoveLocalizedReleases.TypeId)]
+        [TestCase(1, RemoveLocalizedReleases.TypeId, "titleOnly")]
+        [TestCase(1, RemoveLocalizedReleases.TypeId, "titleAndAudio")]
+        [TestCase(1, RemoveLocalizedReleases.TypeId, "audioOnly")]
+        public void evidence_survives_job_changes_without_scan_counts(int count, string type, string method = null)
         {
             var now = DateTime.UtcNow;
             var jobs = Mocker.Resolve<JobRepository>();
@@ -48,6 +77,16 @@ namespace NzbDrone.Core.Test.JobTests
                 app.Evidence = type == Job.SearchType
                     ? new AppEvidence { Search = new SearchEvidence("noMissing") }
                     : new AppEvidence { Cleanup = new CleanupEvidence([new CleanupItem(app.Ordinal.ToString(), "Title", "Client", "kept", "ambiguous")]) };
+                if (type == RemoveLocalizedReleases.TypeId)
+                {
+                    var options = new CleanupOptions(TitleLanguages: method == "audioOnly" ? null : [3], KeepAudioLanguages: method is "titleAndAudio" or "audioOnly" ? [1] : null, MatchMethod: method);
+                    var decision = method == "audioOnly"
+                        ? new LocalizedDecision("audioChecked", Eligible: true, AudioLanguages: ["Spanish"])
+                        : new LocalizedDecision("matched", "La Vida Moderna de Rocko", 3, "Spanish", Eligible: true);
+                    var item = app.Evidence.Cleanup.Items.Single() with { Reason = "preview", Localized = decision };
+                    app.Evidence.Cleanup = new CleanupEvidence([item], options);
+                }
+
                 app.State = JobState.Succeeded;
                 if (app == apps.Last())
                 {
@@ -64,6 +103,7 @@ namespace NzbDrone.Core.Test.JobTests
             latest.JobType.Should().Be(type);
             latest.Counts.Should().BeNull();
             var last = count == 1 ? latest : latest.Results[1];
+            jobs.TryDelete(job).Should().BeTrue();
             var detail = Subject.Detail(Subject.Page(job.Id, 1, false, now).Records.First().Id, now);
             if (type == Job.SearchType)
             {
@@ -74,6 +114,24 @@ namespace NzbDrone.Core.Test.JobTests
             {
                 last.Cleanup.Items.Single().Reference.Should().Be((count - 1).ToString());
                 detail.Cleanup.Items.Single().Reference.Should().Be("0");
+            }
+
+            if (type == RemoveLocalizedReleases.TypeId)
+            {
+                last.Cleanup.Eligible.Should().Be(1);
+                detail.Cleanup.Options.EffectiveMethod.Should().Be(method ?? "titleOnly");
+                detail.Cleanup.Should().BeEquivalentTo(latest.Results?.First().Cleanup ?? latest.Cleanup);
+                if (method == "audioOnly")
+                {
+                    detail.Cleanup.Matched.Should().BeNull();
+                    detail.Cleanup.TitleLanguageNames.Should().BeNull();
+                    detail.Cleanup.KeepAudioLanguageNames.Should().Equal("English");
+                }
+                else
+                {
+                    detail.Cleanup.Options.TitleLanguages.Should().Equal(3);
+                    detail.Cleanup.Items.Single().Localized.LanguageName.Should().Be("Spanish");
+                }
             }
 
             detail.Counts.Should().BeNull();
@@ -103,8 +161,11 @@ namespace NzbDrone.Core.Test.JobTests
 
             Subject.Page(job.Id, 1, false, now).Total.Should().Be(0);
             Subject.Page(null, 2, false, now).Total.Should().Be(2);
+            var pending = Mocker.Resolve<PendingCleanupRepository>();
+            pending.Acquire(new PendingCleanup { RunId = id, ApplicationId = 7, DownloadId = "ABC", TransferKey = "key", SonarrKey = "sonarr", RemovalMethod = "ignore", CreatedAt = now }).Should().BeTrue();
             Subject.Trim(now);
             Subject.Trim(now);
+            pending.ForApp(7).Should().HaveCount(1);
             db.Query<int>("""SELECT "RunId" FROM "JobRunApps" """).Should().BeEquivalentTo([other, active]);
             db.Query<int>("""SELECT "Id" FROM "JobRuns" """).Should().NotContain(id);
         }

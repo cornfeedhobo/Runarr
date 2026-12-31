@@ -36,6 +36,12 @@ namespace NzbDrone.Core.Jobs
             return view.Slots;
         }
 
+        public async Task<bool> Absent(string downloadId, CancellationToken token)
+        {
+            return Guid.TryParseExact(downloadId, "D", out var id) && id != Guid.Empty &&
+                (await Slots("history", id, token)).Length == 0 && !(await Slots("queue", null, token)).Any(s => s.Id == id);
+        }
+
         public async Task<string> Inspect(BlockedRow row, CancellationToken token)
         {
             if (!Guid.TryParseExact(row.DownloadId, "D", out var id) || id == Guid.Empty)

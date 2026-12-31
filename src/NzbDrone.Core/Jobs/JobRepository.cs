@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using Dapper;
+using FluentValidation;
+using FluentValidation.Results;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Messaging.Events;
 
@@ -10,7 +12,7 @@ namespace NzbDrone.Core.Jobs
     public interface IJobRepository : IBasicRepository<Job>
     {
         IEnumerable<Job> Due(DateTime now);
-        bool TrySave(Job job, DateTime? expectedDue = null);
+        bool TrySave(Job job, DateTime? expectedDue = null, bool requireRoot = false);
         bool TryDelete(Job job);
         bool Claim(Job job, JobRun run, IList<JobRunApp> apps, DateTime? due);
         bool Checkpoint(Job job, JobRun run, JobRunApp app);
@@ -37,9 +39,9 @@ namespace NzbDrone.Core.Jobs
             return db.QuerySingleOrDefault<JobRun>("""SELECT * FROM "JobRuns" WHERE "JobId" = @jobId AND "ExpiresAt" IS NULL""", new { jobId });
         }
 
-        public bool TrySave(Job job, DateTime? expectedDue = null) => Write(job, expectedDue, null);
+        public bool TrySave(Job job, DateTime? expectedDue = null, bool requireRoot = false) => Write(job, expectedDue, null, requireRoot);
 
-        private bool Write(Job job, DateTime? expectedDue, Func<IDbConnection, IDbTransaction, bool> claim)
+        private bool Write(Job job, DateTime? expectedDue, Func<IDbConnection, IDbTransaction, bool> claim, bool requireRoot = false)
         {
             const string sql = """
                 UPDATE "Jobs" SET "Name" = @Name, "JobType" = @JobType, "ApplicationIds" = @ApplicationIds,
@@ -60,6 +62,28 @@ namespace NzbDrone.Core.Jobs
             parameters.Add("running", JobState.Running);
             using var db = _database.OpenConnection();
             using var tx = db.BeginTransaction();
+            if (requireRoot)
+            {
+                // SQLite already holds a write lock. Serialize with final-root deletion on Postgres too.
+                if (_database.DatabaseType == DatabaseType.PostgreSQL)
+                {
+                    db.Execute("""LOCK TABLE "RootFolders" IN SHARE MODE""", transaction: tx);
+                }
+
+                if (!db.ExecuteScalar<bool>("""SELECT EXISTS (SELECT 1 FROM "RootFolders")""", transaction: tx))
+                {
+                    throw new ValidationException(new[] { new ValidationFailure("CleanupOptions", "Add a download root in Settings → Media Management before checking audio.") });
+                }
+
+                if (job.Id == 0)
+                {
+                    Insert(db, tx, job);
+                    tx.Commit();
+                    ModelCreated(job);
+                    return true;
+                }
+            }
+
             if (db.Execute(query, parameters, tx) != 1 || (claim != null && !claim(db, tx)))
             {
                 return false;

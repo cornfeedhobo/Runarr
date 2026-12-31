@@ -18,6 +18,195 @@ namespace NzbDrone.Integration.Test.ApiTests
     public class JobsFixture : IntegrationTest
     {
         [Test]
+        public async Task localized_language_selection_is_explicit_and_round_trips()
+        {
+            await using var server = WebApplication.CreateBuilder().Build();
+            var requests = new ConcurrentQueue<string>();
+            const string title = "La.Vida.Moderna.de.Rocko.S02E01";
+            var episode = new { id = 7, seriesId = 1, seasonNumber = 2, episodeNumber = 1, title = "I Have No Son" };
+            var active = 1;
+            server.Run(async context =>
+            {
+                var path = context.Request.Path.Value;
+                requests.Enqueue(context.Request.Method + " " + path);
+                if (context.Request.Method == "DELETE" && path == "/api/v3/queue/8")
+                {
+                    System.Threading.Interlocked.Exchange(ref active, 0);
+                    context.Response.StatusCode = 204;
+                    return;
+                }
+
+                var rows = System.Threading.Volatile.Read(ref active) == 0 ? Array.Empty<object>() : new object[]
+                {
+                    new
+                    {
+                        id = 8, episode, episodeId = 7, seriesId = 1, seasonNumber = 2, status = "completed", trackedDownloadState = "importBlocked",
+                        title, downloadClient = "client", downloadId = "example-1", size = 1200, outputPath = "/downloads/" + title
+                    }
+                };
+                object response = path switch
+                {
+                    "/api/v3/system/status" => new { version = "4.0.0" },
+                    "/api/v3/series" => new[]
+                    {
+                        new
+                        {
+                            id = 1, tvdbId = 75729, title = "Rocko's Modern Life", path = "/tv/show", qualityProfileId = 1, originalLanguage = new { id = 1 },
+                            translations = new[] { new { title = "La Vida Moderna de Rocko", language = new { id = 3 } } }, alternateTitles = Array.Empty<object>()
+                        }
+                    },
+                    "/api/v3/episode" => new[] { episode },
+                    "/api/v3/manualimport" => new[] { new { downloadId = "example-1", path = $"/downloads/{title}/{title}.mkv.strm", size = 191 } },
+                    "/api/v3/qualityprofile" => new[] { new { id = 1, name = "Balanced", formatItems = Array.Empty<object>() } },
+                    "/api/v3/customformat" => Array.Empty<object>(),
+                    "/api/v3/history" => new { page = 1, pageSize = 100, totalRecords = 1, records = new[] { new { id = 1, seriesId = 1, episodeId = 7, eventType = "grabbed", downloadId = "example-1", sourceTitle = title, data = new { releaseSource = "Rss" } } } },
+                    "/api/v3/config/downloadclient" => new { autoRedownloadFailed = true, autoRedownloadFailedFromInteractiveSearch = false },
+                    "/api/v3/rootfolder" => new[] { new { path = "/tv" } },
+                    "/api/v3/queue" => new { page = 1, pageSize = 100, totalRecords = rows.Length, records = rows },
+                    _ => throw new InvalidOperationException()
+                };
+                await context.Response.WriteAsJsonAsync(response);
+            });
+            server.Urls.Add("http://127.0.0.1:0");
+            await server.StartAsync();
+            using var client = new HttpClient { BaseAddress = new Uri(RootUrl + "api/v1/") };
+            client.DefaultRequestHeaders.Add("X-Api-Key", ApiKey);
+            var types = await client.GetFromJsonAsync<JsonArray>("jobs/types");
+            const string type = "removeLocalizedReleases";
+            var descriptor = types.Single(t => (string)t["id"] == type);
+            descriptor["hasRootFolders"].GetValue<bool>().Should().BeFalse();
+            descriptor["implementations"].AsArray().ToJsonString().Should().Be("[\"Sonarr\"]");
+            descriptor["titleLanguages"].AsArray().Single(t => (int)t["id"] == 3)["name"].ToString().Should().Be("Spanish");
+            var created = await client.PostAsJsonAsync("applications", new
+            {
+                name = "Local Sonarr", implementation = "Sonarr", configContract = "SonarrSettings",
+                fields = new[] { new { name = "baseUrl", value = server.Urls.Single() }, new { name = "apiKey", value = "secret" } }
+            });
+            var appId = (int)(await created.Content.ReadFromJsonAsync<JsonNode>())["id"];
+            var body = new { name = "Localized", jobType = type, applicationIds = new[] { appId }, cleanupOptions = new { keepTitleLanguages = new[] { 4, 1 } } };
+            foreach (var ids in new int[][] { null, [], [3, 3], [-2], [0], [1000] })
+            {
+                (await client.PostAsJsonAsync("jobs", body with { cleanupOptions = new { keepTitleLanguages = ids } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            }
+
+            var legacy = await client.PostAsJsonAsync("jobs", new
+            {
+                body.name, body.jobType, body.applicationIds, cleanupOptions = new { titleLanguages = new[] { 3 } }
+            });
+            legacy.EnsureSuccessStatusCode();
+            var converted = (await legacy.Content.ReadFromJsonAsync<JsonNode>())["cleanupOptions"];
+            converted["titleLanguages"].Should().BeNull();
+            converted["keepTitleLanguages"].AsArray().Select(v => (int)v).Should().Contain(1).And.NotContain(3);
+            (await client.DeleteAsync(legacy.Headers.Location)).EnsureSuccessStatusCode();
+
+            var response = await client.PostAsJsonAsync("jobs", body);
+            response.EnsureSuccessStatusCode();
+            var id = (int)(await response.Content.ReadFromJsonAsync<JsonNode>())["id"];
+            var url = $"jobs/{id}";
+            var saved = await client.GetFromJsonAsync<JsonNode>(url);
+            saved["cleanupOptions"]["keepTitleLanguages"].ToJsonString().Should().Be("[1,4]");
+            ((bool)saved["cleanupOptions"]["confirmEnabled"]).Should().BeFalse();
+            saved["cleanupOptions"]["blocklistMethod"].ToString().Should().Be("doNotBlocklist");
+            (await client.PutAsJsonAsync(url, body with { jobType = "removeWrongSeriesDownloads" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+            var audio = new { body.name, body.jobType, body.applicationIds, cleanupOptions = new { matchMethod = "audioOnly", keepAudioLanguages = new[] { 8, 1 }, confirmEnabled = true } };
+            (await client.PutAsJsonAsync(url, audio)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await client.PostAsJsonAsync("jobs", audio)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            var only = new
+            {
+                body.name, body.jobType, body.applicationIds, intervalMinutes = 30,
+                cleanupOptions = new { matchMethod = "audioOnly", keepAudioLanguages = new[] { 1 }, confirmEnabled = true, blocklistMethod = "blocklistAndSearch" }
+            };
+            (await client.PostAsJsonAsync("jobs", only)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            var root = await client.PostAsJsonAsync("rootfolder", new { path = GetTempDirectory("downloads") });
+            root.EnsureSuccessStatusCode();
+            foreach (var ids in new int[][] { [], [1, 1], [0], [1000] })
+            {
+                (await client.PutAsJsonAsync(url, audio with { cleanupOptions = audio.cleanupOptions with { keepAudioLanguages = ids } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            }
+
+            (await client.PutAsJsonAsync(url, audio)).EnsureSuccessStatusCode();
+            (await client.GetFromJsonAsync<JsonNode>(url))["cleanupOptions"]["keepAudioLanguages"].ToJsonString().Should().Be("[1,8]");
+            async Task<bool> Confirmed() => (bool)(await client.GetFromJsonAsync<JsonNode>(url))["cleanupOptions"]["confirmEnabled"];
+            (await Confirmed()).Should().BeFalse();
+            (await client.PutAsJsonAsync(url, audio)).EnsureSuccessStatusCode();
+            (await client.PutAsJsonAsync(url, audio with { cleanupOptions = audio.cleanupOptions with { keepAudioLanguages = [1, 8] } })).EnsureSuccessStatusCode();
+            (await Confirmed()).Should().BeTrue();
+            (await client.PutAsJsonAsync(url, audio with { cleanupOptions = audio.cleanupOptions with { keepAudioLanguages = [1] } })).EnsureSuccessStatusCode();
+            (await Confirmed()).Should().BeFalse();
+            (await client.PutAsJsonAsync(url, audio)).EnsureSuccessStatusCode();
+            (await client.PutAsJsonAsync(url, audio)).EnsureSuccessStatusCode();
+            foreach (var options in new object[]
+            {
+                new { keepAudioLanguages = new[] { 1 } },
+                new { titleLanguages = new[] { 3 }, keepTitleLanguages = new[] { 1 } },
+                new { matchMethod = "audioOnly", keepTitleLanguages = new[] { 1 }, keepAudioLanguages = new[] { 1 } },
+                new { matchMethod = "titleAndAudio", keepTitleLanguages = new[] { 1 }, keepAudioLanguages = new[] { 8 } },
+                new { keepTitleLanguages = new[] { 1 }, keepAudioLanguages = new[] { 8 } },
+                new { titleLanguages = new[] { 3 }, keepAudioLanguages = new[] { 8 } },
+                new { matchMethod = "audioOnly", keepAudioLanguages = new[] { 0 } },
+                new { matchMethod = "unknown", keepTitleLanguages = new[] { 1 } }
+            })
+            {
+                (await client.PutAsJsonAsync(url, new { body.name, body.jobType, body.applicationIds, cleanupOptions = options })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            }
+
+            (await client.PutAsJsonAsync(url, only)).StatusCode.Should().Be(HttpStatusCode.Accepted);
+            var updated = await client.GetFromJsonAsync<JsonNode>(url);
+            updated["cleanupOptions"]["matchMethod"].ToString().Should().Be("audioOnly");
+            updated["cleanupOptions"]["keepTitleLanguages"].Should().BeNull();
+            updated["cleanupOptions"]["keepAudioLanguages"].ToJsonString().Should().Be("[1]");
+            ((int)updated["intervalMinutes"]).Should().Be(30);
+            (await Confirmed()).Should().BeFalse();
+            (await client.PutAsJsonAsync(url, only)).EnsureSuccessStatusCode();
+            (await Confirmed()).Should().BeTrue();
+            (await client.PutAsJsonAsync(url, audio)).EnsureSuccessStatusCode();
+            (await Confirmed()).Should().BeFalse();
+            (await client.PutAsJsonAsync(url, audio)).EnsureSuccessStatusCode();
+            (await client.DeleteAsync(root.Headers.Location)).EnsureSuccessStatusCode();
+            (await Confirmed()).Should().BeFalse();
+            (await client.PutAsJsonAsync(url, audio)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            var disabled = audio with { cleanupOptions = audio.cleanupOptions with { confirmEnabled = false } };
+            (await client.PutAsJsonAsync(url, disabled)).EnsureSuccessStatusCode();
+            (await client.PutAsJsonAsync(url, disabled with { name = "Changed" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await client.PostAsync(url + "/run", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await client.PutAsJsonAsync(url, body)).EnsureSuccessStatusCode();
+            requests.Should().Equal("GET /api/v3/system/status");
+            (await client.PostAsync(url + "/run", null)).EnsureSuccessStatusCode();
+            var preview = await WaitForResult(client, url);
+            preview["state"].ToString().Should().Be("succeeded");
+            ((int)preview["latestAttempt"]["cleanup"]["eligible"]).Should().Be(1);
+            preview["latestAttempt"]["cleanup"]["keepTitleLanguageNames"][0].ToString().Should().Be("English");
+            var enabled = new
+            {
+                body.name, body.jobType, body.applicationIds, intervalMinutes = 1,
+                cleanupOptions = new { keepTitleLanguages = new[] { 1 }, confirmEnabled = true, removalMethod = "ignore", blocklistMethod = "blocklistAndSearch" }
+            };
+            (await client.PutAsJsonAsync(url, enabled)).EnsureSuccessStatusCode();
+            (await Confirmed()).Should().BeFalse();
+            (await client.PutAsJsonAsync(url, enabled)).EnsureSuccessStatusCode();
+            (await Confirmed()).Should().BeTrue();
+            requests.Should().OnlyContain(r => r.StartsWith("GET "));
+            (await client.PostAsync(url + "/run", null)).EnsureSuccessStatusCode();
+            var manual = await WaitForResult(client, url);
+            ((int)manual["latestAttempt"]["cleanup"]["cleared"]).Should().Be(1);
+            System.Threading.Interlocked.Exchange(ref active, 1);
+            WaitForCompletion(() => requests.Count(r => r == "DELETE /api/v3/queue/8") == 2, 95000);
+            var scheduled = await WaitForResult(client, url);
+            scheduled["latestAttempt"]["trigger"].ToString().Should().Be("scheduled");
+            scheduled["latestAttempt"]["cleanup"]["items"][0]["localized"]["replacement"].ToString().Should().Be("requested");
+            var page = await client.GetFromJsonAsync<JsonNode>($"jobs/history?jobId={id}");
+            var records = page["records"].AsArray();
+            records.Should().HaveCount(3);
+            records.Should().OnlyContain(r => r["cleanup"] == null);
+            (await client.DeleteAsync(url)).EnsureSuccessStatusCode();
+            var original = await client.GetFromJsonAsync<JsonNode>($"jobs/history/{records.Last()["id"]}");
+            original["cleanup"]["items"][0]["reason"].ToString().Should().Be("preview");
+            original.ToString().Should().NotContain("/downloads/").And.NotContain("secret");
+            (await client.DeleteAsync($"applications/{appId}")).EnsureSuccessStatusCode();
+        }
+
+        [Test]
         public async Task cleanup_keeps_unidentified_items_and_records_both_triggers()
         {
             await using var server = WebApplication.CreateBuilder().Build();
@@ -543,7 +732,7 @@ namespace NzbDrone.Integration.Test.ApiTests
             }
         }
 
-        private static async Task<JsonNode> WaitForResult(HttpClient client, string path)
+        internal static async Task<JsonNode> WaitForResult(HttpClient client, string path)
         {
             for (var i = 0; i < 100; i++)
             {

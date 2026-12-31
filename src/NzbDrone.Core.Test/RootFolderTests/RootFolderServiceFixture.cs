@@ -8,6 +8,8 @@ using FluentValidation;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Disk;
+using NzbDrone.Core.Jobs;
+using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.RootFolders;
 using NzbDrone.Core.Test.Framework;
 
@@ -138,7 +140,7 @@ namespace NzbDrone.Core.Test.RootFolderTests
             var root = new RootFolder { Id = 1, Path = Tv, PathKey = Tv };
             var repo = Mocker.GetMock<IRootFolderRepository>();
             repo.SetupSequence(r => r.All()).Returns(new[] { root }).Returns(Array.Empty<RootFolder>());
-            repo.SetupSequence(r => r.Remove(1)).Returns(true).Returns(false).Throws<IOException>();
+            repo.SetupSequence(r => r.Remove(1)).Returns((true, true)).Returns((false, false)).Throws<IOException>();
             using var gate = new ManualResetEventSlim();
             using var started = new ManualResetEventSlim();
             var disk = Mocker.GetMock<IDiskProvider>();
@@ -155,6 +157,7 @@ namespace NzbDrone.Core.Test.RootFolderTests
                 Subject.Remove(1).Should().BeTrue();
                 Subject.Remove(1).Should().BeFalse();
                 Assert.Throws<IOException>(() => Subject.Remove(1));
+                Mocker.GetMock<IEventAggregator>().Verify(e => e.PublishEvent(It.IsAny<JobsUpdatedEvent>()), Times.Once);
                 disk.Verify(d => d.FolderEmpty(Tv), Times.Once);
                 disk.VerifyNoOtherCalls();
             }

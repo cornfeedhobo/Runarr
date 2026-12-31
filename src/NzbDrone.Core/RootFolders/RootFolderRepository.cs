@@ -1,9 +1,12 @@
 using System.Data;
 using System.Linq;
+using System.Net;
 using Dapper;
 using FluentValidation;
 using FluentValidation.Results;
 using NzbDrone.Core.Datastore;
+using NzbDrone.Core.Exceptions;
+using NzbDrone.Core.Jobs;
 using NzbDrone.Core.Messaging.Events;
 
 namespace NzbDrone.Core.RootFolders
@@ -11,7 +14,7 @@ namespace NzbDrone.Core.RootFolders
     public interface IRootFolderRepository : IBasicRepository<RootFolder>
     {
         int? TryAdd(string path, string pathKey);
-        bool Remove(int id);
+        (bool Removed, bool JobsChanged) Remove(int id);
         RemotePathMapping[] Mappings(int? applicationId = null);
         RemotePathMapping SaveMapping(int? id, int applicationId, string remotePath, int rootFolderId);
         bool RemoveMapping(int id);
@@ -24,9 +27,12 @@ namespace NzbDrone.Core.RootFolders
             JOIN "RootFolders" r ON m."RootFolderId" = r."Id"
             """;
 
+        private readonly IEventAggregator _events;
+
         public RootFolderRepository(IMainDatabase database, IEventAggregator events)
             : base(database, events)
         {
+            _events = events;
         }
 
         private void LockRoots(IDbConnection db, IDbTransaction tx)
@@ -37,7 +43,7 @@ namespace NzbDrone.Core.RootFolders
             }
         }
 
-        public bool Remove(int id)
+        public (bool Removed, bool JobsChanged) Remove(int id)
         {
             using var db = _database.OpenConnection();
             using var tx = db.BeginTransaction();
@@ -49,11 +55,42 @@ namespace NzbDrone.Core.RootFolders
 
             if (db.Execute("""DELETE FROM "RootFolders" WHERE "Id" = @id""", new { id }, tx) == 0)
             {
-                return false;
+                return (false, false);
             }
 
+            var changed = !db.ExecuteScalar<bool>("""SELECT EXISTS (SELECT 1 FROM "RootFolders")""", transaction: tx) &&
+                ResetConfirmation(db, tx);
+
             tx.Commit();
-            return true;
+            return (true, changed);
+        }
+
+        private static bool ResetConfirmation(IDbConnection db, IDbTransaction tx, int? applicationId = null, int previousId = 0)
+        {
+            var changed = false;
+            const string select = """SELECT "Id", "Revision", "ApplicationIds", "CleanupOptions" FROM "Jobs" WHERE "JobType" = @type""";
+            const string reset = """
+                UPDATE "Jobs" SET "CleanupOptions" = @options, "Revision" = "Revision" + 1
+                WHERE "Id" = @Id AND "Revision" = @Revision
+                """;
+            foreach (var job in db.Query<Job>(select, new { type = RemoveLocalizedReleases.TypeId }, tx))
+            {
+                if (job.CleanupOptions is not { ConfirmEnabled: true, KeepAudioLanguages: not null } ||
+                    (applicationId.HasValue && !job.ApplicationIds.Contains(applicationId.Value) && !job.ApplicationIds.Contains(previousId)))
+                {
+                    continue;
+                }
+
+                var options = job.CleanupOptions with { ConfirmEnabled = false };
+                if (db.Execute(reset, new { job.Id, job.Revision, options }, tx) != 1)
+                {
+                    throw new NzbDroneClientException(HttpStatusCode.Conflict, "Job changed. Refresh and try again.");
+                }
+
+                changed = true;
+            }
+
+            return changed;
         }
 
         private static ValidationException Invalid(string field, string message) => new(new[] { new ValidationFailure(field, message) });
@@ -102,7 +139,12 @@ namespace NzbDrone.Core.RootFolders
                 WHERE "Id" = @id RETURNING "Id"
                 """;
             var key = db.QuerySingle<int>(id.HasValue ? update : insert, args, tx);
+            var changed = ResetConfirmation(db, tx, applicationId, previous?.ApplicationId ?? 0);
             tx.Commit();
+            if (changed)
+            {
+                _events.PublishEvent(new JobsUpdatedEvent());
+            }
 
             return new RemotePathMapping { Id = key, ApplicationId = applicationId, RemotePath = remotePath, RootFolderId = rootFolderId, LocalPath = localPath };
         }
@@ -118,7 +160,12 @@ namespace NzbDrone.Core.RootFolders
                 return false;
             }
 
+            var changed = ResetConfirmation(db, tx, appId);
             tx.Commit();
+            if (changed)
+            {
+                _events.PublishEvent(new JobsUpdatedEvent());
+            }
 
             return true;
         }

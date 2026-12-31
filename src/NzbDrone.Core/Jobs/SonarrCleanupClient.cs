@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NzbDrone.Common.Http;
 using NzbDrone.Core.Applications.Sonarr;
+using static NzbDrone.Core.RootFolders.RemotePathMapping;
 
 namespace NzbDrone.Core.Jobs
 {
@@ -24,12 +25,31 @@ namespace NzbDrone.Core.Jobs
 
     internal record SonarrEpisode(int Id, int SeriesId, int? SeasonNumber, int? EpisodeNumber, string Title);
     internal record SeriesAlias(string Title);
-    internal record CleanupSeries(int Id, int TvdbId, string Title, string Path, SeriesAlias[] AlternateTitles);
-    internal record PreviewFile(string DownloadId, string Path, long Size);
+    internal record SeriesLanguage(int Id);
+    internal record SeriesTranslation(string Title, SeriesLanguage Language);
+    internal record CleanupSeries(int Id, int TvdbId, string Title, string Path, SeriesAlias[] AlternateTitles,
+                                  string OriginalTitle = null, SeriesLanguage OriginalLanguage = null,
+                                  SeriesTranslation[] Translations = null, int QualityProfileId = 0);
+    internal record PreviewFile(string DownloadId, string Path, long Size, int? SeriesId = null, int? EpisodeId = null,
+                                int? SeasonNumber = null, int? EpisodeNumber = null);
 
     internal sealed class SonarrCleanupClient(IHttpClient client, SonarrSettings app) : ArrReader(client)
     {
         private record Root(string Path);
+        private record ImportSeries(int Id);
+        private record ImportCandidate(string DownloadId, string Path, long Size, ImportSeries Series, SonarrEpisode[] Episodes)
+        {
+            public PreviewFile Project()
+            {
+                if (Series?.Id > 0 && Episodes is [{ } episode] && episode.SeriesId == Series.Id)
+                {
+                    return new(DownloadId, Path, Size, Series.Id, episode.Id, episode.SeasonNumber, episode.EpisodeNumber);
+                }
+
+                return new(DownloadId, Path, Size);
+            }
+        }
+
         private const string Series = "Sonarr GET /api/v3/series";
         private const string Roots = "Sonarr GET /api/v3/rootfolder";
         private const string EpisodeList = "Sonarr GET /api/v3/episode";
@@ -44,7 +64,7 @@ namespace NzbDrone.Core.Jobs
         public Task<List<BlockedRow>> Queue(CancellationToken token) =>
             Pages<BlockedRow>(app, false, true, r => r?.Id > 0 && !string.IsNullOrWhiteSpace(r.Status) ? r.Id : null, token);
 
-        public async Task<(CleanupSeries[] Shows, string[] Paths)> Library(CancellationToken token)
+        public async Task<(CleanupSeries[] Shows, string[] Paths)> Library(CancellationToken token, bool localized = false, bool audioOnly = false)
         {
             var series = await Read<CleanupSeries[]>(Request(app, "series"), token, Series);
             if (series.Any(s => s == null || s.Id <= 0 || string.IsNullOrWhiteSpace(s.Path)) ||
@@ -53,8 +73,15 @@ namespace NzbDrone.Core.Jobs
                 throw new ScanException("incompleteLibrary", Series);
             }
 
+            if (localized && (series.Length == 0 || series.Any(s => Canonical(s.Path) == null || s.TvdbId <= 0 || string.IsNullOrWhiteSpace(s.Title) ||
+                (!audioOnly && (s.AlternateTitles == null || s.AlternateTitles.Any(a => string.IsNullOrWhiteSpace(a?.Title)) ||
+                s.Translations == null || s.Translations.Any(t => string.IsNullOrWhiteSpace(t?.Title)))))))
+            {
+                throw new ScanException("incompleteLibrary", Series);
+            }
+
             var roots = await Read<Root[]>(Request(app, "rootfolder"), token, Roots);
-            if (roots.Length == 0 || roots.Any(r => string.IsNullOrWhiteSpace(r?.Path)))
+            if (roots.Length == 0 || roots.Any(r => string.IsNullOrWhiteSpace(r?.Path) || (localized && Canonical(r.Path) == null)))
             {
                 throw new ScanException("incompleteLibrary", Roots);
             }
@@ -78,32 +105,85 @@ namespace NzbDrone.Core.Jobs
         public async Task<PreviewFile[]> Preview(string id, CancellationToken token)
         {
             var request = Request(app, "manualimport").AddQueryParam("downloadId", id).AddQueryParam("filterExistingFiles", "false");
-            var files = await Read<PreviewFile[]>(request, token, Candidates);
+            var files = await Read<ImportCandidate[]>(request, token, Candidates);
             if (files.Any(f => f == null || string.IsNullOrWhiteSpace(f.Path) || f.Size <= 0 || (f.DownloadId != null && f.DownloadId != id)))
             {
                 throw new ScanException("incompleteCandidates", Candidates);
             }
 
-            return files.OrderBy(f => f.Path, StringComparer.Ordinal).ToArray();
+            return files.OrderBy(f => f.Path, StringComparer.Ordinal).Select(f => f.Project()).ToArray();
         }
 
-        private static string Canonical(string path)
+        internal static bool CoversEpisodes(BlockedRow[] rows, PreviewFile[] files)
         {
-            if (string.IsNullOrWhiteSpace(path) || path.Any(char.IsControl))
+            if (files.Length == 0 || files.Length != rows.Length || files.DistinctBy(f => Canonical(f.Path)).Count() != files.Length ||
+                rows.DistinctBy(r => r.EpisodeId).Count() != rows.Length)
             {
-                return null;
+                return false;
             }
 
-            var windows = path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/';
-            if (!windows && (path[0] != '/' || path.Contains('\\')))
+            var remaining = rows.ToDictionary(r => r.EpisodeId);
+            foreach (var file in files)
             {
-                return null;
+                if (file.EpisodeId is not int id || !remaining.Remove(id, out var row) || file.DownloadId != row.DownloadId ||
+                    file.SeriesId != row.SeriesId || file.SeasonNumber != row.SeasonNumber || file.EpisodeNumber != row.Episode.EpisodeNumber ||
+                    file.SeasonNumber is not >= 0 || file.EpisodeNumber is not > 0)
+                {
+                    return false;
+                }
             }
 
-            var normalized = windows ? path.Replace('\\', '/').ToUpperInvariant() : path;
-            var parts = normalized[(windows ? 3 : 1)..].TrimEnd('/').Split('/');
-            return parts.Any(p => p is "" or "." or ".." || (windows && (p.EndsWith('.') || p.EndsWith(' ') || p.Contains(':'))))
-                ? null : normalized.TrimEnd('/') + "/";
+            return true;
+        }
+
+        public async Task<SonarrLanguagePreference> Preference(CleanupSeries show, int[] languages, CancellationToken token)
+        {
+            var profiles = await Read<QualityProfile[]>(Request(app, "qualityprofile"), token, SonarrLanguagePreference.Profiles);
+            var formats = await Read<ScoredFormat[]>(Request(app, "customformat"), token, SonarrLanguagePreference.Formats);
+            return SonarrLanguagePreference.Check(show, languages, profiles, formats);
+        }
+
+        private record GrabData(string ReleaseSource);
+        private record HistoryRow(int Id, string DownloadId, string EventType, int SeriesId, int EpisodeId, string SourceTitle, GrabData Data);
+        private record Redownload(bool? AutoRedownloadFailed, bool? AutoRedownloadFailedFromInteractiveSearch);
+
+        public async Task<(string Reason, string Snapshot)> CheckBlocklist(BlockedRow[] rows, string method, CancellationToken token)
+        {
+            if (method == "doNotBlocklist")
+            {
+                return (null, null);
+            }
+
+            const string history = "Sonarr GET /api/v3/history";
+            const string config = "Sonarr GET /api/v3/config/downloadclient";
+            var row = rows[0];
+            HttpRequestBuilder Page(int page, int size) => Request(app, "history")
+                .AddQueryParam("downloadId", row.DownloadId).AddQueryParam("page", page).AddQueryParam("pageSize", size);
+            var events = await Pages<HistoryRow>(Page, e => e?.Id > 0 && e.DownloadId == row.DownloadId && !string.IsNullOrWhiteSpace(e.EventType) ? e.Id : null, "invalidResponse", history, token);
+            var grabs = events.Where(e => e.EventType.Equals("grabbed", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.Id).ToArray();
+            if (grabs.Length != rows.Length || grabs.Any(e => e.SeriesId != row.SeriesId || e.SourceTitle != row.Title) ||
+                !grabs.Select(e => e.EpisodeId).ToHashSet().SetEquals(rows.Select(r => r.EpisodeId)))
+            {
+                return ("missingGrab", null);
+            }
+
+            Redownload settings = null;
+            if (method == "blocklistAndSearch")
+            {
+                settings = await Read<Redownload>(Request(app, "config/downloadclient"), token, config);
+                if (settings.AutoRedownloadFailed == null || settings.AutoRedownloadFailedFromInteractiveSearch == null)
+                {
+                    throw new ScanException("invalidResponse", config);
+                }
+
+                if (!settings.AutoRedownloadFailed.Value || (!settings.AutoRedownloadFailedFromInteractiveSearch.Value &&
+                    grabs.Any(e => e.Data?.ReleaseSource is not ("Rss" or "AutomaticSearch"))))
+                {
+                    return ("disabledSearch", null);
+                }
+            }
+
+            return (null, System.Text.Json.JsonSerializer.Serialize(new { grabs, settings }));
         }
 
         public static bool Isolated(string title, string output, IEnumerable<string> files, IEnumerable<string> protectedPaths)

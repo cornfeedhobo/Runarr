@@ -95,8 +95,10 @@ function Jobs() {
 
   useEffect(() => {
     populate();
+    window.addEventListener('focus', populate);
     registerPagePopulator(populate, ['jobs', 'applications']);
     return () => {
+      window.removeEventListener('focus', populate);
       unregisterPagePopulator(populate);
     };
   }, [populate]);
@@ -290,6 +292,10 @@ function Jobs() {
                         types.find((t) => t.id === job.jobType)?.nameKey ||
                           'JobUnknown'
                       )}
+                      missingRoots={
+                        !!job.cleanupOptions?.keepAudioLanguages &&
+                        !types.find((t) => t.id === job.jobType)?.hasRootFolders
+                      }
                       pending={starting.includes(job.id)}
                       onRun={run}
                       onEdit={edit}
@@ -310,6 +316,7 @@ function Jobs() {
           {editing && (
             <EditJobModal
               job={editing}
+              saved={current}
               types={types}
               apps={apps}
               saving={pending || missing}

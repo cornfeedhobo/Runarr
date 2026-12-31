@@ -95,6 +95,7 @@ namespace NzbDrone.Automation.Test
                     WaitForFirstRow("Unavailable");
                     Click("Remove root folder " + root.FullName);
                     wait.Until(d => d.PageSource.Contains("Files and folders will stay on disk."));
+                    _page.Find(By.XPath("//span[contains(.,'Files and folders will stay on disk.')]")).Text.Should().Contain("last root folder");
                     Click("Cancel");
                     WaitForFirstRow("Unavailable");
                     _page.Find(By.CssSelector("tbody td:nth-child(2)")).Text.Should().Be("-");
@@ -215,6 +216,82 @@ namespace NzbDrone.Automation.Test
             _page.Find(By.XPath("//*[text()='No jobs yet.']"));
         }
 
+        private void ConfigureLocalized()
+        {
+            Click("Add Job");
+            var type = new SelectElement(_page.Find(By.Name("jobType")));
+            type.SelectByValue("removeLocalizedReleases");
+            type.SelectedOption.Text.Should().Be("Remove releases in non-preferred languages");
+            _page.Find(By.Name("name")).GetDomProperty("value").Should().Be(type.SelectedOption.Text);
+            _page.Find(By.Id("languageSummary")).Text.Should().Be("Select languages");
+            new SelectElement(_page.Find(By.Name("matchMethod"))).Options.Select(o => o.Text).Should().Equal("Title only", "Audio only");
+            _page.Find(By.CssSelector("option[value='audioOnly']")).Enabled.Should().BeFalse();
+            _page.Find(By.CssSelector("#editJob a[href$='/settings/mediamanagement']"));
+            _page.Find(By.Id("jobDescription")).Text.Should().Contain("audio").And.Contain("delete").And.Contain("NZBdav");
+            _page.Find(By.Name("confirmEnabled")).Selected.Should().BeFalse();
+            new SelectElement(_page.Find(By.Name("blocklistMethod"))).SelectedOption.Text.Should().Be("Blocklist and Search");
+            _page.Find(By.Id("appSummary")).SendKeys(Keys.Space);
+            _page.Find(By.XPath("//label[contains(.,'Test Sonarr')]")).Click();
+            _page.Find(By.Id("appSummary")).SendKeys(Keys.Space);
+            _page.Find(By.CssSelector("button[form='editJob']")).Enabled.Should().BeFalse();
+            _page.Find(By.Id("languageSummary")).SendKeys(Keys.Space);
+            _page.Find(By.Id("languageLabel")).Text.Should().Be("Keep title languages");
+            _page.Find(By.XPath("//label[normalize-space()='English']//input")).SendKeys(Keys.Space);
+            _page.Find(By.Id("languageSummary")).SendKeys(Keys.Space);
+            Click("Save");
+            WaitForFirstRow("Preview only");
+            Click("Run Now");
+            CheckReport("Title matches · 1", 1, "0 eligible", "No cleanup actions were attempted", "Keep title languages · English", "Title only");
+            _page.Find(By.CssSelector("tbody a[aria-label='History']")).Click();
+            Click("History Details");
+            _page.Find(By.CssSelector("[role='dialog'] summary"));
+            driver.Url.Should().Contain("resultId=");
+            driver.Navigate().Refresh();
+            _page.Find(By.CssSelector("[role='dialog'] summary")).SendKeys(Keys.Space);
+            var original = driver.Manage().Window.Size;
+            try
+            {
+                driver.Manage().Window.Size = new System.Drawing.Size(375, 850);
+                var dialog = _page.Find(By.CssSelector("[role='dialog']"));
+                dialog.Text.Should().Contain("Spanish").And.Contain("La Vida Moderna de Rocko").And.Contain("Balanced").And.Contain("Spanish · Prefer Spanish")
+                    .And.Contain("S2E1").And.Contain("No replacement requested").And.Contain("Downloader — Not attempted");
+                driver.ExecuteScript("const d = document.querySelector('[role=dialog]'); return d.scrollWidth <= d.clientWidth").Should().Be(true);
+            }
+            finally
+            {
+                driver.Manage().Window.Size = original;
+            }
+
+            Click("Close");
+            _page.JobsNavIcon.Click();
+            WaitForFirstRow("Preview only");
+            Click("Edit Job");
+            _page.Find(By.Id("languageSummary")).Text.Should().Be("English");
+            _page.Find(By.Name("confirmEnabled")).SendKeys(Keys.Space);
+            _page.Find(By.Id("languageSummary")).SendKeys(Keys.Space);
+            _page.Find(By.XPath("//label[normalize-space()='Spanish']//input")).SendKeys(Keys.Space);
+            _page.Find(By.Name("confirmEnabled")).Selected.Should().BeFalse();
+            _page.Find(By.Name("confirmEnabled")).Enabled.Should().BeFalse();
+            _page.Find(By.XPath("//details[@open]//button[normalize-space()='Select all']")).SendKeys(Keys.Space);
+            _page.Find(By.XPath("//details[@open]//button[normalize-space()='Clear']")).SendKeys(Keys.Space);
+            _page.Find(By.CssSelector("button[form='editJob']")).Enabled.Should().BeFalse();
+            _page.Find(By.XPath("//label[normalize-space()='Spanish']//input")).SendKeys(Keys.Space);
+            _page.Find(By.Id("languageSummary")).SendKeys(Keys.Space);
+            Click("Save");
+            WaitForFirstRow("Preview only");
+            Click("Edit Job");
+            _page.Find(By.Id("languageSummary")).Text.Should().Be("Spanish");
+            _page.Find(By.Name("confirmEnabled")).SendKeys(Keys.Space);
+            type = new SelectElement(_page.Find(By.Name("jobType")));
+            type.SelectByValue("removeWrongSeriesDownloads");
+            _page.Find(By.Name("confirmEnabled")).Selected.Should().BeFalse();
+            type.SelectByValue("removeLocalizedReleases");
+            _page.Find(By.Id("languageSummary")).Text.Should().Be("Select languages");
+            Click("Delete");
+            _page.Find(By.XPath("//button[normalize-space()='Cancel']/following-sibling::button[normalize-space()='Delete']")).Click();
+            _page.Find(By.XPath("//*[text()='No jobs yet.']"));
+        }
+
         private void ConfigureSearch()
         {
             var original = driver.Manage().Window.Size;
@@ -262,8 +339,22 @@ namespace NzbDrone.Automation.Test
             app.Urls.Add("http://127.0.0.1:0");
             app.MapGet("/base/api/v3/system/status", () => Results.Ok(new { version = "9.1.0" }));
             var mode = "empty";
+            const string rocko = "La.Vida.Moderna.de.Rocko.S02E01";
+            var episode = new { id = 3, seriesId = 81, seasonNumber = 2, episodeNumber = 1, title = "I Have No Son" };
             app.MapGet("/base/api/v3/queue", () => mode switch
             {
+                "localized" => Results.Ok(new
+                {
+                    page = 1, pageSize = 100, totalRecords = 1,
+                    records = new[]
+                    {
+                        new
+                        {
+                            id = 1, status = "completed", trackedDownloadState = "importBlocked", downloadId = "pack",
+                            downloadClient = "client", title = rocko, size = 100, seriesId = 81, episodeId = 3, seasonNumber = 2, episode, outputPath = "/dl/" + rocko
+                        }
+                    }
+                }),
                 "empty" => Results.Ok(new { page = 1, pageSize = 100, totalRecords = 0, records = Array.Empty<object>() }),
                 "failed" => Results.Unauthorized(),
                 "rootDenied" => Results.Ok(new
@@ -281,8 +372,25 @@ namespace NzbDrone.Automation.Test
                 }),
                 _ => Results.Ok(new { page = 1, pageSize = 100, totalRecords = 1, records = new[] { new { id = 1, status = "completed", trackedDownloadState = "importBlocked", downloadId = "pack" } } })
             });
-            app.MapGet("/base/api/v3/rootfolder", () => Results.StatusCode(403));
-            app.MapGet("/base/api/v3/manualimport", () => Results.Ok(Array.Empty<object>()));
+            app.MapGet("/base/api/v3/rootfolder", () => mode == "localized" ? Results.Ok(new[] { new { path = "/tv" } }) : Results.StatusCode(403));
+            app.MapGet("/base/api/v3/manualimport", () => mode == "localized" ? Results.Ok(new[] { new { path = $"/dl/{rocko}/{rocko}.mkv", size = 100 } }) : Results.Ok(Array.Empty<object>()));
+            app.MapGet("/base/api/v3/episode", () => Results.Ok(new[] { episode }));
+            app.MapGet("/base/api/v3/qualityprofile", () => Results.Ok(new[] { new { id = 1, name = "Balanced", formatItems = new[] { new { format = 1, score = 10 } } } }));
+            app.MapGet("/base/api/v3/customformat", () => Results.Ok(new[]
+            {
+                new
+                {
+                    id = 1, name = "Prefer Spanish",
+                    specifications = new[]
+                    {
+                        new
+                        {
+                            implementation = "LanguageSpecification", negate = false, required = false,
+                            fields = new object[] { new { name = "value", value = 3 }, new { name = "exceptLanguage", value = false } }
+                        }
+                    }
+                }
+            }));
             var searches = new System.Collections.Concurrent.ConcurrentQueue<string>();
             app.MapGet("/base/api/v3/wanted/missing", () => Results.Ok(new
             {
@@ -294,6 +402,8 @@ namespace NzbDrone.Automation.Test
                 new
                 {
                     id = 81, tvdbId = 99, title = "Show", path = "/tv/Show", monitored = true,
+                    qualityProfileId = 1, originalLanguage = new { id = 1 }, alternateTitles = Array.Empty<object>(),
+                    translations = new[] { new { title = "La Vida Moderna de Rocko", language = new { id = 3 } } },
                     seasons = new[] { new { seasonNumber = 0, monitored = true, statistics = new { episodeCount = 1, episodeFileCount = 0 } } }
                 }
             }));
@@ -345,6 +455,108 @@ namespace NzbDrone.Automation.Test
                 _page.JobsNavIcon.Click();
                 mode = "partial";
                 ConfigureCleanup(() => mode = "rootDenied");
+                mode = "localized";
+                ConfigureLocalized();
+                var temp = Directory.CreateTempSubdirectory();
+                try
+                {
+                    var root = await client.PostAsJsonAsync("rootfolder", new { path = temp.FullName });
+                    root.EnsureSuccessStatusCode();
+                    driver.Navigate().GoToUrl($"http://localhost:{_runner.Port}/settings/mediamanagement");
+                    Click("Add Remote Path Mapping");
+                    new SelectElement(_page.Find(By.Name("applicationId"))).SelectByText("Test Sonarr");
+                    _page.Find(By.Name("remotePath")).SendKeys("/downloads");
+                    new SelectElement(_page.Find(By.Name("rootFolderId"))).SelectedOption.Text.Should().Be(temp.FullName);
+                    Click("Save");
+                    _page.Find(By.XPath("//tr[td[normalize-space()='Test Sonarr'] and td[normalize-space()='/downloads']]"));
+                    driver.Navigate().Refresh();
+                    Click("Edit Remote Path Mapping");
+                    _page.Find(By.Name("remotePath")).SendKeys("/tv");
+                    Click("Save");
+                    _page.Find(By.XPath("//td[normalize-space()='/downloads/tv']"));
+                    Click("Remove Remote Path Mapping");
+                    Click("Remove");
+                    new WebDriverWait(driver, TimeSpan.FromSeconds(10)).Until(d => d.FindElements(By.CssSelector("tbody tr")).Count == 1);
+                    _page.JobsNavIcon.Click();
+                    _page.Find(By.XPath("//*[text()='No jobs yet.']"));
+                    Click("Add Job");
+                    new SelectElement(_page.Find(By.Name("jobType"))).SelectByValue("removeLocalizedReleases");
+                    var method = new SelectElement(_page.Find(By.Name("matchMethod")));
+                    method.SelectedOption.Text.Should().Be("Audio only");
+                    method.Options.Select(o => o.Text).Should().Equal("Title only", "Audio only");
+                    driver.FindElements(By.Id("languageSummary")).Should().BeEmpty();
+                    _page.Find(By.Id("audioSummary")).SendKeys(Keys.Space);
+                    _page.Find(By.XPath("//details[summary[@id='audioSummary']]//label[normalize-space()='English']//input")).SendKeys(Keys.Space);
+                    _page.Find(By.Id("audioSummary")).SendKeys(Keys.Space);
+                    _page.Find(By.Id("audioSummary")).Text.Should().Be("English");
+                    _page.Find(By.Name("confirmEnabled")).Enabled.Should().BeFalse();
+                    _page.Find(By.Id("appSummary")).SendKeys(Keys.Space);
+                    _page.Find(By.XPath("//label[contains(.,'Test Sonarr')]")).Click();
+                    _page.Find(By.Id("appSummary")).SendKeys(Keys.Space);
+                    Click("Save");
+                    WaitForFirstRow("Audio only");
+                    Click("Edit Job");
+                    _page.Find(By.Name("confirmEnabled")).SendKeys(Keys.Space);
+                    method = new SelectElement(_page.Find(By.Name("matchMethod")));
+                    method.SelectByText("Title only");
+                    _page.Find(By.Name("confirmEnabled")).Selected.Should().BeFalse();
+                    driver.FindElements(By.Id("audioSummary")).Should().BeEmpty();
+                    _page.Find(By.Id("languageSummary")).SendKeys(Keys.Space);
+                    _page.Find(By.XPath("//details[@open]//label[normalize-space()='Spanish']//input")).SendKeys(Keys.Space);
+                    _page.Find(By.Id("languageSummary")).SendKeys(Keys.Space);
+                    Click("Save");
+                    WaitForFirstRow("Title only");
+                    Click("Edit Job");
+                    method = new SelectElement(_page.Find(By.Name("matchMethod")));
+                    method.SelectByText("Audio only");
+                    driver.FindElements(By.Id("languageSummary")).Should().BeEmpty();
+                    _page.Find(By.Id("audioSummary")).SendKeys(Keys.Space);
+                    _page.Find(By.XPath("//details[@open]//label[normalize-space()='English']//input")).SendKeys(Keys.Space);
+                    _page.Find(By.Id("audioSummary")).SendKeys(Keys.Space);
+                    Click("Save");
+                    WaitForFirstRow("Audio only");
+                    Click("Run Now");
+                    CheckReport("Audio only", 1, "Keep audio languages", "English");
+                    _page.Find(By.CssSelector("tbody a[aria-label='History']")).Click();
+                    Click("History Details");
+                    _page.Find(By.CssSelector("[role='dialog'] summary")).SendKeys(Keys.Space);
+                    _page.Find(By.CssSelector("[role='dialog']")).Text.Should().Contain("could not verify file ownership")
+                        .And.NotContain("No preferred audio found").And.NotContain("Title matches");
+                    Click("Close");
+                    _page.JobsNavIcon.Click();
+                    WaitForFirstRow("Audio only");
+                    driver.Navigate().Refresh();
+                    WaitForFirstRow("Preview only");
+                    Click("Edit Job");
+                    _page.Find(By.Id("audioSummary")).Text.Should().Be("English");
+                    driver.FindElements(By.Id("languageSummary")).Should().BeEmpty();
+                    _page.Find(By.Name("confirmEnabled")).SendKeys(Keys.Space);
+                    Click("Save");
+                    new WebDriverWait(driver, TimeSpan.FromSeconds(10)).Until(d => !d.FindElement(By.CssSelector("tbody tr")).Text.Contains("Preview only"));
+                    (await client.DeleteAsync(root.Headers.Location)).EnsureSuccessStatusCode();
+                    driver.Navigate().Refresh();
+                    WaitForFirstRow("Preview only");
+                    Click("Edit Job");
+                    _page.Find(By.Name("confirmEnabled")).Enabled.Should().BeFalse();
+                    _page.Find(By.CssSelector("button[form='editJob']")).Enabled.Should().BeTrue();
+                    Click("Save");
+                    _page.Find(By.CssSelector("tbody [aria-label='Edit Job']"));
+                    var restoredRoot = await client.PostAsJsonAsync("rootfolder", new { path = temp.FullName });
+                    restoredRoot.EnsureSuccessStatusCode();
+                    driver.Navigate().Refresh();
+                    WaitForFirstRow("Preview only");
+                    Click("Edit Job");
+                    _page.Find(By.Name("confirmEnabled")).Selected.Should().BeFalse();
+                    Click("Delete");
+                    _page.Find(By.XPath("//button[normalize-space()='Cancel']/following-sibling::button[normalize-space()='Delete']")).Click();
+                    _page.Find(By.XPath("//*[text()='No jobs yet.']"));
+                    (await client.DeleteAsync(restoredRoot.Headers.Location)).EnsureSuccessStatusCode();
+                }
+                finally
+                {
+                    temp.Delete();
+                }
+
                 mode = "empty";
                 ConfigureSearch();
                 searches.Should().BeEmpty();

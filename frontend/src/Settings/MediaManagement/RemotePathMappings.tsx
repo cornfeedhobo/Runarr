@@ -257,6 +257,7 @@ export default function RemotePathMappings({
                     onChange={change}
                   />
                 </label>
+                <p>{translate('RemoteMappingPreview')}</p>
                 {error && <p role="alert">{error}</p>}
               </form>
             </ModalBody>
@@ -279,10 +280,10 @@ export default function RemotePathMappings({
           isOpen={true}
           kind={kinds.DANGER}
           title={translate('RemoveRemoteMapping')}
-          message={translate('RemoveRemoteMappingMessage', {
+          message={`${translate('RemoveRemoteMappingMessage', {
             app: appName(deleting.applicationId),
             path: deleting.remotePath,
-          })}
+          })} ${translate('RemoteMappingPreview')}`}
           confirmLabel={translate('Remove')}
           cancelLabel={translate('Cancel')}
           isSpinning={pending}

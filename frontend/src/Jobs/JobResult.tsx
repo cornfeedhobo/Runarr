@@ -1,7 +1,12 @@
 import React from 'react';
 import Link from 'Components/Link/Link';
 import translate from 'Utilities/String/translate';
-import { CleanupFailure, HistoryDetail } from './JobHistoryTypes';
+import {
+  CleanupFailure,
+  HistoryDetail,
+  matchMethod,
+  methodLabels,
+} from './JobHistoryTypes';
 
 function explanation(reason: string) {
   return translate(`Job${reason[0].toUpperCase()}${reason.slice(1)}`);
@@ -25,7 +30,8 @@ function RequestFailure({ failure }: { failure: CleanupFailure }) {
 }
 
 export default function JobResult({ run }: { run: HistoryDetail }) {
-  if (run.jobType === 'removeWrongSeriesDownloads') {
+  const localized = run.jobType === 'removeLocalizedReleases';
+  if (localized || run.jobType === 'removeWrongSeriesDownloads') {
     const { cleanup, reason, state } = run;
     if (!cleanup) {
       if (state === 'interrupted') {
@@ -35,7 +41,22 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
       return <p>{reason ? explanation(reason) : translate('JobNoEvidence')}</p>;
     }
 
-    const { items, options, failure, ...counts } = cleanup;
+    const {
+      items,
+      options,
+      failure,
+      pendingReferences,
+      titleLanguageNames,
+      keepTitleLanguageNames,
+      keepAudioLanguageNames,
+      ...counts
+    } = cleanup;
+    const method = matchMethod(options);
+    const audioOnly = method === 'audioOnly';
+    const methodLabel =
+      keepAudioLanguageNames?.length && !audioOnly
+        ? 'JobLegacyTitleAndAudio'
+        : methodLabels[method];
     const unknownTotal = failure && items.length === 0;
     const missingCause = items.some(
       (item) => item.reason === 'lookupFailed' && !item.failure
@@ -66,11 +87,50 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
             ? translate('JobCleanupAttempted', { count: counts.attempted })
             : translate('JobCleanupNoActions')}
         </p>
+        {localized && options && (
+          <p>
+            {translate('JobMatchMethod')} · {translate(methodLabel)}
+          </p>
+        )}
+        {localized && counts.eligible != null && (
+          <p>
+            {counts.matched == null
+              ? translate('JobCleanupAudioCounts', {
+                  eligible: counts.eligible,
+                })
+              : translate('JobCleanupLocalizedCounts', {
+                  matched: counts.matched,
+                  eligible: counts.eligible,
+                })}
+          </p>
+        )}
+        {!!keepTitleLanguageNames?.length && (
+          <p>
+            {translate('JobKeepTitleLanguages')} ·{' '}
+            {keepTitleLanguageNames.join(', ')}
+          </p>
+        )}
+        {titleLanguageNames?.length ? (
+          <p>
+            {translate('JobTitleLanguages')} · {titleLanguageNames.join(', ')}
+          </p>
+        ) : null}
+        {!!keepAudioLanguageNames?.length && (
+          <p>
+            {translate('JobKeepAudioLanguages')} ·{' '}
+            {keepAudioLanguageNames.join(', ')}
+          </p>
+        )}
+        {pendingReferences?.map((reference) => (
+          <p key={reference}>
+            {translate('JobCleanupPending')} · {reference}
+          </p>
+        ))}
         {options && (
           <p>
             {!options.confirmEnabled && (
               <strong>
-                {counts.evaluated === 0
+                {localized || counts.evaluated === 0
                   ? translate('JobCleanupPreviewOnly')
                   : translate('JobCleanupPreviewCount', {
                       count: items.filter((item) => item.reason === 'preview')
@@ -122,6 +182,41 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
                 {translate('JobCleanupIntended', { show: item.intended.title })}
               </p>
             )}
+            {item.localized?.translation && (
+              <p>
+                {translate('JobCleanupTranslation', {
+                  language: item.localized.languageName ?? '',
+                  title: item.localized.translation,
+                })}
+              </p>
+            )}
+            {item.localized?.conflicts?.map((show) => (
+              <p key={show.tvdbId}>{show.title}</p>
+            ))}
+            {item.localized?.audioLanguages?.length ? (
+              <p>
+                {translate('JobDetectedAudio')} ·{' '}
+                {item.localized.audioLanguages.join(', ')}
+              </p>
+            ) : null}
+            {item.localized?.episodes?.map(({ id, season, number }) => (
+              <p key={id}>
+                {translate('JobCleanupAffected', { id, season, number })}
+              </p>
+            ))}
+            {item.localized?.profile && (
+              <p>
+                {translate('JobCleanupProfile', {
+                  name: item.localized.profile,
+                })}
+                {item.localized.protectingLanguage && (
+                  <> · {item.localized.protectingLanguage}</>
+                )}
+                {item.localized.protectingFormat && (
+                  <> · {item.localized.protectingFormat}</>
+                )}
+              </p>
+            )}
             {item.alternative && (
               <p>
                 {translate('JobCleanupAlternative', {
@@ -147,7 +242,25 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
                 )}
               </p>
             ))}
-            <p>{cleanupLabel(item.reason)}</p>
+            {audioOnly && item.localized?.eligible && (
+              <p>{translate('JobNoPreferredAudio')}</p>
+            )}
+            <p>
+              {localized && item.reason === 'preview'
+                ? translate(
+                    audioOnly
+                      ? 'JobCleanupPreviewOnly'
+                      : 'JobCleanupLocalizedPreview'
+                  )
+                : cleanupLabel(item.reason)}
+            </p>
+            {item.localized && (
+              <p>
+                {translate('JobCleanupReplacement', {
+                  status: cleanupLabel(item.localized.replacement),
+                })}
+              </p>
+            )}
             {item.verificationFailure && (
               <p>
                 <RequestFailure failure={item.verificationFailure} />
