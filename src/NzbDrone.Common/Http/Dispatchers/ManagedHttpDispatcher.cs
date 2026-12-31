@@ -20,7 +20,6 @@ namespace NzbDrone.Common.Http.Dispatchers
         private const string NO_PROXY_KEY = "no-proxy";
 
         private readonly IHttpProxySettingsProvider _proxySettingsProvider;
-        private readonly ICreateManagedWebProxy _createManagedWebProxy;
         private readonly ICertificateValidationService _certificateValidationService;
         private readonly IUserAgentBuilder _userAgentBuilder;
         private readonly ICached<System.Net.Http.HttpClient> _httpClientCache;
@@ -28,14 +27,12 @@ namespace NzbDrone.Common.Http.Dispatchers
         private readonly HttpHappyEyeballs _httpHappyEyeballs;
 
         public ManagedHttpDispatcher(IHttpProxySettingsProvider proxySettingsProvider,
-            ICreateManagedWebProxy createManagedWebProxy,
             ICertificateValidationService certificateValidationService,
             IUserAgentBuilder userAgentBuilder,
             ICacheManager cacheManager,
             Logger logger)
         {
             _proxySettingsProvider = proxySettingsProvider;
-            _createManagedWebProxy = createManagedWebProxy;
             _certificateValidationService = certificateValidationService;
             _userAgentBuilder = userAgentBuilder;
 
@@ -166,18 +163,19 @@ namespace NzbDrone.Common.Http.Dispatchers
 
         protected virtual System.Net.Http.HttpClient GetClient(HttpUri uri, HttpProxySettings requestProxy)
         {
-            var proxySettings = requestProxy ?? _proxySettingsProvider.GetProxySettings(uri);
+            var (proxySettings, bypassed) = requestProxy == null ? _proxySettingsProvider.GetProxySettings((Uri)uri) : (requestProxy, false);
 
-            var key = proxySettings?.Key ?? NO_PROXY_KEY;
+            var key = proxySettings?.Key ?? (bypassed ? NO_PROXY_KEY : "system-proxy");
 
-            return _httpClientCache.Get(key, () => CreateHttpClient(proxySettings));
+            return _httpClientCache.Get(key, () => CreateHttpClient(proxySettings, bypassed));
         }
 
-        protected virtual System.Net.Http.HttpClient CreateHttpClient(HttpProxySettings proxySettings)
+        protected virtual System.Net.Http.HttpClient CreateHttpClient(HttpProxySettings proxySettings, bool bypassed)
         {
             var handler = new SocketsHttpHandler()
             {
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Brotli,
+                UseProxy = !bypassed,
                 UseCookies = false, // sic - we don't want to use a shared cookie container
                 AllowAutoRedirect = false,
                 Credentials = GetCredentialCache(),
@@ -187,13 +185,14 @@ namespace NzbDrone.Common.Http.Dispatchers
                 PooledConnectionLifetime = TimeSpan.FromMinutes(10),
                 SslOptions = new SslClientAuthenticationOptions
                 {
-                    RemoteCertificateValidationCallback = _certificateValidationService.ShouldByPassValidationError
+                    RemoteCertificateValidationCallback = (sender, certificate, chain, errors) =>
+                        _certificateValidationService.ShouldByPassValidationError(sender, certificate, chain, errors, proxySettings != null)
                 }
             };
 
             if (proxySettings != null)
             {
-                handler.Proxy = _createManagedWebProxy.GetWebProxy(proxySettings);
+                handler.Proxy = proxySettings.CreateWebProxy();
             }
 
             var client = new System.Net.Http.HttpClient(handler)

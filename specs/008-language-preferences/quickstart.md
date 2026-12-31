@@ -1,6 +1,6 @@
 # Validate the remediation
 
-Run after implementation from a disposable Linux checkout with .NET 10, Node 22, Yarn Classic, Chrome and a matching ChromeDriver. Install FFmpeg including ffprobe. Use local fake Sonarr and NZBdav services, temporary directories and a fresh database. Keep the integration and browser harnesses separate from running Runarr instances.
+Run after implementation from a disposable Linux checkout with .NET 10, Node 22, Yarn Classic, Chrome and a matching ChromeDriver. Install FFmpeg to generate the media fixtures. For the stream tests, put an `ffprobe` build with `-/i`, `-max_redirects` and the `libcurl` protocol on PATH. The Runarr image includes one at `/usr/local/bin/ffprobe`. Use local fake Sonarr and NZBdav services, temporary directories and a fresh database. Keep the integration and browser harnesses separate from running Runarr instances.
 
 ```bash
 set -euo pipefail
@@ -35,7 +35,8 @@ Extend [the existing media fixture](../../src/NzbDrone.Core.Test/JobTests/Locali
 | Spanish translation, Spanish default and English secondary | Both audio modes keep. Swapping track order gives the same decision. Title only retains its current behavior. |
 | One wanted track in the last file of a pack | Keep the entire pack. No queue write, blocklist or replacement. |
 | Japanese track explicitly favored by Sonarr, Spanish title, English wanted | Both audio modes keep. Identify Japanese and the protecting format. Include Original, regional, negative, negated, except, zero-score and malformed rule cases. |
-| Unknown or conflicting metadata, pointer, symlink, out-of-root path, missing probe, timeout | Zero writes. Show the reason without leaking path or process output. |
+| Local media or a trusted `.strm` URL | Apply the same track and profile rules. A changed pointer stops removal even if the languages match. |
+| Unknown or conflicting metadata, invalid pointer, redirect, symlink, out-of-root path, missing probe, timeout | Zero writes. Keep paths, signed URLs and process output out of History. |
 | Missing series, wrong download, duplicate path or episode, missing or extra candidate, conflicting association | Audio only keeps the transfer. Changing any binding on recheck also vetoes dispatch. |
 | Same IDs in different order, then add or remove a language or change method | Reordering preserves confirmation. A changed selection clears it in UI and direct PUT. Reload and verify. A separate unchanged save can confirm. |
 | Existing confirmed job with no roots | Save preview while retaining both lists and schedule. Reject attempts to enable and manual starts. No scheduled claim. |

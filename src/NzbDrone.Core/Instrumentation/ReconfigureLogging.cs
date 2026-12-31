@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NLog;
@@ -7,22 +8,26 @@ using NLog.Targets.Syslog;
 using NLog.Targets.Syslog.Settings;
 using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Common.Http.Proxy;
 using NzbDrone.Common.Instrumentation;
 using NzbDrone.Common.Instrumentation.Sentry;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Configuration.Events;
 using NzbDrone.Core.Datastore;
+using NzbDrone.Core.Lifecycle;
 using NzbDrone.Core.Messaging.Events;
 
 namespace NzbDrone.Core.Instrumentation
 {
-    public class ReconfigureLogging : IHandleAsync<ConfigFileSavedEvent>
+    public class ReconfigureLogging : IHandle<ConfigFileSavedEvent>, IHandle<ApplicationStartedEvent>, IHandle<ConfigSavedEvent>
     {
         private readonly IConfigFileProvider _configFileProvider;
+        private readonly Lazy<IHttpProxySettingsProvider> _proxies;
 
-        public ReconfigureLogging(IConfigFileProvider configFileProvider)
+        public ReconfigureLogging(IConfigFileProvider configFileProvider, Lazy<IHttpProxySettingsProvider> proxies)
         {
             _configFileProvider = configFileProvider;
+            _proxies = proxies;
         }
 
         public void Reconfigure()
@@ -41,12 +46,6 @@ namespace NzbDrone.Core.Instrumentation
             else
             {
                 minimumConsoleLogLevel = LogLevel.Info;
-            }
-
-            if (_configFileProvider.SyslogServer.IsNotNullOrWhiteSpace())
-            {
-                var syslogLevel = LogLevel.FromString(_configFileProvider.SyslogLevel);
-                SetSyslogParameters(_configFileProvider.SyslogServer, _configFileProvider.SyslogPort, syslogLevel);
             }
 
             var rules = LogManager.Configuration.LoggingRules;
@@ -124,6 +123,41 @@ namespace NzbDrone.Core.Instrumentation
             }
         }
 
+        public void Handle(ApplicationStartedEvent message)
+        {
+            var sentry = LogManager.Configuration.AllTargets.OfType<SentryTarget>().FirstOrDefault();
+            if (sentry != null)
+            {
+                sentry.ProxySettings = _proxies.Value;
+            }
+
+            ReconfigureSyslog();
+        }
+
+        public void Handle(ConfigSavedEvent message) => ReconfigureSyslog();
+
+        private void ReconfigureSyslog()
+        {
+            LogManager.Configuration.RemoveRuleByName("syslog");
+            LogManager.Configuration.RemoveTarget("syslogTarget");
+            var server = _configFileProvider.SyslogServer;
+            var port = _configFileProvider.SyslogPort;
+            if (server.IsNotNullOrWhiteSpace())
+            {
+                // The syslog target sends UDP and cannot use an HTTP or SOCKS tunnel.
+                if (_proxies.Value.GetProxySettings(new UriBuilder("udp", server, port).Uri).Proxy == null)
+                {
+                    SetSyslogParameters(server, port, LogLevel.FromString(_configFileProvider.SyslogLevel));
+                }
+                else
+                {
+                    LogManager.GetCurrentClassLogger().Warn("UDP syslog is disabled because the server requires a proxy");
+                }
+            }
+
+            LogManager.ReconfigExistingLoggers();
+        }
+
         private void SetSyslogParameters(string syslogServer, int syslogPort, LogLevel minimumLogLevel)
         {
             var syslogTarget = new SyslogTarget();
@@ -136,7 +170,7 @@ namespace NzbDrone.Core.Instrumentation
             syslogTarget.MessageCreation.Rfc = RfcNumber.Rfc5424;
             syslogTarget.MessageCreation.Rfc5424.AppName = _configFileProvider.InstanceName;
 
-            var loggingRule = new LoggingRule("*", minimumLogLevel, syslogTarget);
+            var loggingRule = new LoggingRule("*", minimumLogLevel, syslogTarget) { RuleName = "syslog" };
 
             LogManager.Configuration.AddTarget("syslogTarget", syslogTarget);
             LogManager.Configuration.LoggingRules.Add(loggingRule);
@@ -155,9 +189,10 @@ namespace NzbDrone.Core.Instrumentation
                        };
         }
 
-        public void HandleAsync(ConfigFileSavedEvent message)
+        public void Handle(ConfigFileSavedEvent message)
         {
             Reconfigure();
+            ReconfigureSyslog();
         }
     }
 }

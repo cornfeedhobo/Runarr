@@ -21,7 +21,9 @@ RUN for project in NzbDrone.Console/Runarr.Console NzbDrone.Mono/Runarr.Mono; do
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app/bin
-RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg \
+# Stream probes require -/i and -max_redirects on both amd64 and arm64.
+COPY --from=mwader/static-ffmpeg:9.1@sha256:d481fa999c4ef8e7ee66f6f139b4d1db79bde58922a788e60b9d7095593d812c /ffprobe /usr/local/bin/ffprobe
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o app -g app /config \
     && echo 'UpdateMethod=Docker' > /app/package_info

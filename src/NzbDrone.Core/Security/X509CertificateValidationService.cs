@@ -20,7 +20,7 @@ namespace NzbDrone.Core.Security
             _logger = logger;
         }
 
-        public bool ShouldByPassValidationError(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors sslPolicyErrors)
+        public bool ShouldByPassValidationError(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors sslPolicyErrors, bool proxied)
         {
             var targetHostName = string.Empty;
 
@@ -55,7 +55,6 @@ namespace NzbDrone.Core.Security
                 return true;
             }
 
-            var ipAddresses = GetIPAddresses(targetHostName);
             var certificateValidation = _configService.CertificateValidation;
 
             if (certificateValidation == CertificateValidationType.Disabled)
@@ -64,7 +63,7 @@ namespace NzbDrone.Core.Security
             }
 
             if (certificateValidation == CertificateValidationType.DisabledForLocalAddresses &&
-                ipAddresses.All(i => i.IsLocalAddress()))
+                IsLocal(targetHostName, proxied))
             {
                 return true;
             }
@@ -74,14 +73,15 @@ namespace NzbDrone.Core.Security
             return false;
         }
 
-        private IPAddress[] GetIPAddresses(string host)
+        private static bool IsLocal(string host, bool proxied)
         {
             if (IPAddress.TryParse(host, out var ipAddress))
             {
-                return new[] { ipAddress };
+                return ipAddress.IsLocalAddress();
             }
 
-            return Dns.GetHostEntry(host).AddressList;
+            // Only the proxy knows which IP address it used for this hostname.
+            return !proxied && Dns.GetHostEntry(host).AddressList.All(ip => ip.IsLocalAddress());
         }
     }
 }

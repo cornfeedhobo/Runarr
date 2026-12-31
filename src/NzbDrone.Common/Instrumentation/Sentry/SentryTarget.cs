@@ -4,13 +4,16 @@ using System.Collections.Generic;
 using System.Data.SQLite;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Threading;
+using System.Threading.Tasks;
 using NLog;
 using NLog.Common;
 using NLog.Targets;
 using Npgsql;
 using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Common.Http.Proxy;
 using Sentry;
 
 namespace NzbDrone.Common.Instrumentation.Sentry
@@ -105,12 +108,34 @@ namespace NzbDrone.Common.Instrumentation.Sentry
 
         public bool FilterEvents { get; set; }
         public bool SentryEnabled { get; set; }
+        public IHttpProxySettingsProvider ProxySettings { get; set; }
+
+        private sealed class ProxyHandler(SentryTarget target) : HttpMessageHandler
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                // Sentry can replay cached reports before Runarr opens the configuration database.
+                var provider = target.ProxySettings ?? throw new HttpRequestException("Proxy settings are unavailable");
+                var (proxy, bypassed) = provider.GetProxySettings(request.RequestUri);
+                using var sender = new HttpMessageInvoker(new HttpClientHandler
+                {
+                    AllowAutoRedirect = false,
+                    UseProxy = !bypassed,
+                    Proxy = proxy?.CreateWebProxy()
+                });
+
+                var response = await sender.SendAsync(request, cancellationToken);
+                await response.Content.LoadIntoBufferAsync(cancellationToken);
+                return response;
+            }
+        }
 
         public SentryTarget(string dsn, IAppFolderInfo appFolderInfo)
         {
             _sdk = SentrySdk.Init(o =>
                                   {
                                       o.Dsn = dsn;
+                                      o.CreateHttpMessageHandler = () => new ProxyHandler(this);
                                       o.AttachStacktrace = true;
                                       o.MaxBreadcrumbs = 200;
                                       o.Release = $"{BuildInfo.AppName}@{BuildInfo.Release}";

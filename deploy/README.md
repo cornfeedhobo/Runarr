@@ -5,12 +5,29 @@ deployments store settings, credentials, job history and SQLite data in `/config
 Keep one instance per database. Set up authentication in the UI before
 exposing Runarr to other users.
 
-The container includes FFmpeg. For a standalone installation, put
-`ffprobe` on Runarr's PATH to use the localized job's audio check.
+The container includes `ffprobe`. For a standalone installation, put
+`ffprobe` on Runarr's PATH for audio checks. To probe `.strm` files, use a
+build that supports `-/i` and `-max_redirects`, such as FFmpeg 9.1.
+For proxied streams, make sure that `ffprobe -protocols` lists `libcurl`.
+
 Mount completed downloads read-only and register the local path under
 Settings → Media Management. If Sonarr sees a different path, add a
 Remote Path Mapping for that application. Two Sonarr containers can
 both report `/downloads` and map it to separate Runarr mounts.
+
+## Outbound proxy
+
+Under Settings → General → Proxy, enable **Use Proxy** and enter the
+HTTP, SOCKS4 or SOCKS5 server. Runarr applies the same rules to API
+requests, `.strm` probes, email and error reports.
+
+- To proxy local destinations too, clear **Bypass Proxy for Local Addresses**
+  and leave **Ignored Addresses** empty.
+- To connect directly to specific hosts, list their names, wildcard
+  subdomains or IP ranges under **Ignored Addresses**. IP ranges match
+  literal IP addresses only. List hostnames separately.
+- Runarr sends syslog over UDP. If the syslog server requires a proxy,
+  Runarr disables syslog and logs a warning.
 
 ## Published releases
 

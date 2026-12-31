@@ -60,7 +60,7 @@ namespace NzbDrone.Core.Test.JobTests
 
             protected override object Extra(Uri uri, NameValueCollection query)
             {
-                if (uri.Host == "dav" && uri.AbsolutePath == "/dl/api")
+                if (uri.AbsolutePath == "/dl/api" && uri.GetLeftPart(UriPartial.Path) == Settings.NzbDavBaseUrl + "/api")
                 {
                     return null;
                 }

@@ -224,7 +224,7 @@ namespace NzbDrone.Core.Jobs
                             current.BaseUrl == saved.BaseUrl && current.ApiKey == saved.ApiKey &&
                             current.AuthUsername == saved.AuthUsername && current.AuthPassword == saved.AuthPassword &&
                             current.NzbDavClientName == saved.NzbDavClientName && current.NzbDavBaseUrl == saved.NzbDavBaseUrl &&
-                            current.NzbDavApiKey == saved.NzbDavApiKey;
+                            current.NzbDavApiKey == saved.NzbDavApiKey && current.StrmBaseUrl == saved.StrmBaseUrl;
                     }
 
                     await ((IAppJobHandler)handler).Execute((IApplicationSettings)app.Settings, evidence, new AppJobContext(attempted, Current, job.CleanupOptions, app.Id, run.Id, roots, mappings), _stop.Token);

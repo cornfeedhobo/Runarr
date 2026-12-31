@@ -14,6 +14,11 @@ namespace NzbDrone.Core.Applications
             // Never include attempted credentials or URLs in validation responses.
             var errors = new List<ValidationFailure>();
             ValidateUrl(settings.BaseUrl, nameof(settings.BaseUrl), errors);
+            if (settings is SonarrSettings { StrmBaseUrl: { Length: > 0 } streamUrl })
+            {
+                ValidateUrl(streamUrl, nameof(SonarrSettings.StrmBaseUrl), errors);
+            }
+
             if (settings is SonarrSettings s && (!string.IsNullOrEmpty(s.NzbDavClientName) || !string.IsNullOrEmpty(s.NzbDavBaseUrl) || !string.IsNullOrEmpty(s.NzbDavApiKey)))
             {
                 ValidateUrl(s.NzbDavBaseUrl, nameof(s.NzbDavBaseUrl), errors);

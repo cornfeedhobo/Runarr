@@ -26,6 +26,9 @@ namespace NzbDrone.Core.Applications.Sonarr
         [FieldDefinition(7, Label = "NzbDavApiKey", HelpText = "NzbDavApiKeyHelp", Privacy = PrivacyLevel.ApiKey, Type = FieldType.Password, Advanced = true)]
         public string NzbDavApiKey { get; set; }
 
+        [FieldDefinition(8, Label = "StrmBaseUrl", HelpText = "StrmBaseUrlHelp", Advanced = true)]
+        public string StrmBaseUrl { get; set; }
+
         public NzbDroneValidationResult Validate()
         {
             return ApplicationSettingsValidator.Validate(this);

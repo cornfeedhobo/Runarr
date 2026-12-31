@@ -38,6 +38,33 @@ Badger*. Spanish is the default track. English is the second track.
 The editor defaults to **Audio only** with a root folder and **Title only**
 without one. Adding a root leaves existing jobs unchanged.
 
+### Stream pointers (.strm)
+
+Mount the directory containing the pointers. Each `.strm` file must contain
+one HTTP or HTTPS URL in UTF-8 and fit within 8 KiB. Runarr passes the URL
+to `ffprobe` through standard input so the download key stays out of the
+process list. `ffprobe` opens the stream.
+
+- For a [matching NZBdav client](remove-wrong-series-downloads.html#verify-removal-with-nzbdav),
+  Runarr trusts the configured server's `/view/` path by default.
+- For another stream server or a different URL, open **Settings → Apps**,
+  edit Sonarr and show advanced settings. Set **Trusted .strm base URL**
+  to the prefix in the pointers, such as `https://media.example.org/view/`.
+  This overrides the default for that Sonarr instance.
+- The scheme, host, port and directory must match. Leave signed query
+  parameters in the file. Redirects and embedded usernames or passwords
+  prevent cleanup.
+- Runarr applies **Settings → General → Proxy** to the stream URL. If
+  the host matches a bypass rule, `ffprobe` connects directly. If the
+  required proxy fails, Runarr keeps the download.
+- For standalone installs, use `ffprobe` with `-/i` and `-max_redirects`.
+  Proxied streams also require the `libcurl` protocol. The Runarr image
+  includes a compatible build.
+
+Before upgrading, clear **Confirm enabled** on existing **Audio only**
+jobs. Preview them again after the upgrade. The next confirmed run can
+remove downloads that older versions kept because they contained pointers.
+
 ## Preview your queue
 
 1. [Connect Sonarr](index.html#connect-an-app). Open **Jobs → Add Job**,
@@ -101,7 +128,7 @@ the whole pack. Filenames need no episode markers.
 
 Runarr maps each path to a local file under a root folder. It reads
 track labels with `ffprobe` and cannot detect mislabeled speech.
-To inspect the same fields, run this command in Runarr's environment.
+To inspect a local media file, run this command in Runarr's environment.
 
 ```sh
 ffprobe -v quiet -protocol_whitelist file \
@@ -124,8 +151,8 @@ For example, `English`, `en` and `eng` all map to `1`.
   or the labels conflict (for example, `eng` and `Spanish`).
 
 Every file must have audio. Every track must resolve to a known language
-outside **Keep audio languages**. Runarr keeps the whole download if a
-probe fails or a file is missing, unmapped, a symlink or a `.strm` pointer.
+outside **Keep audio languages**. A missing file, symlink, unmapped path,
+untrusted stream or failed probe keeps the whole download.
 
 ### Translated series titles
 
@@ -175,8 +202,8 @@ these additional routes under `/api/v3/`.
 Before marking a download eligible, Runarr repeats the decision with
 fresh queue, library and import data.
 
-- Changes to the job, connection, files, profile rules or the sequence
-  of language IDs in any file stop the action.
+- Changes to the job, connection, files, pointer contents, profile rules
+  or the sequence of language IDs in any file stop the action.
 - If the client name matches a configured [NZBdav verifier](remove-wrong-series-downloads.html#verify-removal-with-nzbdav)
   exactly, the download must be absent from the active queue. Its completed
   history entry must match the ID, name, size and category when available.

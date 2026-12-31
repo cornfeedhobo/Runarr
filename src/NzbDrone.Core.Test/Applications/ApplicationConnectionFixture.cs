@@ -32,6 +32,16 @@ namespace NzbDrone.Core.Test.Applications
             settings.Validate().IsValid.Should().Be(valid);
         }
 
+        [TestCase("https://streams/media", true)]
+        [TestCase("http://dav:3000/view/", true)]
+        [TestCase("file:///downloads", false)]
+        [TestCase("http://user:pass@streams", false)]
+        [TestCase("https://streams/view?downloadKey=secret", false)]
+        public void validate_stream_server_independently_of_verifier(string url, bool valid)
+        {
+            new SonarrSettings { ApiKey = "secret", StrmBaseUrl = url }.Validate().IsValid.Should().Be(valid);
+        }
+
         [TestCase(typeof(Sonarr), "/api/v3/system/status")]
         [TestCase(typeof(Radarr), "/api/v3/system/status")]
         [TestCase(typeof(Whisparr), "/api/v3/system/status")]

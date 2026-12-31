@@ -38,7 +38,7 @@ namespace NzbDrone.Core.Test.JobTests
         {
             var apps = Mocker.GetMock<IApplicationsRepository>();
             apps.Setup(a => a.All()).Returns([new ApplicationDefinition { Id = 1, Implementation = "Sonarr", Settings = new SonarrSettings { ApiKey = "key" } }]);
-            var service = new JobService(Subject, apps.Object, Mocker.GetMock<IEventAggregator>().Object, [new RemoveLocalizedReleases(null, null), new HashedFilenameScan(null)], Mocker.Resolve<RootFolderRepository>());
+            var service = new JobService(Subject, apps.Object, Mocker.GetMock<IEventAggregator>().Object, [new RemoveLocalizedReleases(null, null, null), new HashedFilenameScan(null)], Mocker.Resolve<RootFolderRepository>());
             const string type = RemoveLocalizedReleases.TypeId;
             Assert.Throws<FluentValidation.ValidationException>(() => service.Save(null, "Local", type, [1], null));
             var job = service.Save(null, "Local", type, [1], null, cleanupOptions: new CleanupOptions(KeepTitleLanguages: [4, 3]));

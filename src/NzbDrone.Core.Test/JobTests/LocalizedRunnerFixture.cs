@@ -1,13 +1,19 @@
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
+using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Http;
 using NzbDrone.Common.Serializer;
 using NzbDrone.Core.Applications;
+using NzbDrone.Core.Configuration;
+using NzbDrone.Core.Http;
 using NzbDrone.Core.Jobs;
 using NzbDrone.Core.RootFolders;
 
@@ -19,7 +25,7 @@ namespace NzbDrone.Core.Test.JobTests
         {
             var client = new Mock<IHttpClient>(MockBehavior.Strict);
             client.Setup(c => c.ExecuteAsync(It.IsAny<HttpRequest>())).ReturnsAsync((HttpRequest r) => scenario.Respond(r));
-            return new RemoveLocalizedReleases(client.Object, Mocker.Resolve<PendingCleanupRepository>());
+            return new RemoveLocalizedReleases(client.Object, Mocker.Resolve<PendingCleanupRepository>(), Mocker.Resolve<HttpProxySettingsProvider>());
         }
 
         private static void WriteTracks(string path, params string[] titles)
@@ -41,6 +47,117 @@ namespace NzbDrone.Core.Test.JobTests
             using var process = Process.Start(info);
             process.WaitForExit(5000).Should().BeTrue();
             process.ExitCode.Should().Be(0);
+        }
+
+        [TestCase("nzbdav", "localizedRemoved", 2)]
+        [TestCase("proxy", "localizedRemoved", 2)]
+        [TestCase("bypass", "localizedRemoved", 2)]
+        [TestCase("proxyRedirect", "audioUnknown", 1)]
+        [TestCase("proxyUnavailable", "audioUnknown", 0)]
+        [TestCase("override", "preview", 2)]
+        [TestCase("secondary", "wantedAudio", 1)]
+        [TestCase("changed", "changed", 2)]
+        [TestCase("redirect", "audioUnknown", 1)]
+        [TestCase("unbound", "audioUnknown", 0)]
+        [TestCase("oversized", "audioUnknown", 0)]
+        public async Task probe_streams_without_exposing_the_pointer(string scenario, string reason, int requests)
+        {
+            using var socket = new TcpListener(IPAddress.Loopback, 0);
+            socket.Start();
+            var proxied = scenario is "proxy" or "proxyRedirect";
+            if (proxied || scenario is "bypass" or "proxyUnavailable")
+            {
+                var config = Mocker.GetMock<IConfigService>();
+                config.SetupGet(c => c.ProxyEnabled).Returns(true);
+                config.SetupGet(c => c.ProxyHostname).Returns("127.0.0.1");
+                config.SetupGet(c => c.ProxyPort).Returns(proxied ? ((IPEndPoint)socket.LocalEndpoint).Port : 1);
+                config.SetupGet(c => c.ProxyUsername).Returns("user");
+                config.SetupGet(c => c.ProxyPassword).Returns("p@ss");
+                config.SetupGet(c => c.ProxyBypassLocalAddresses).Returns(scenario == "bypass");
+            }
+
+            var origin = proxied ? "http://stream.invalid" : $"http://{socket.LocalEndpoint}";
+            var server = origin + "/dl";
+            var s = new LocalizedScenario
+            {
+                Options = new CleanupOptions("ignore", "doNotBlocklist", scenario != "override", MatchMethod: "audioOnly", KeepAudioLanguages: [1])
+            };
+            s.Settings.NzbDavBaseUrl = server;
+            if (scenario is "unbound" or "override")
+            {
+                s.Settings.NzbDavClientName = "another";
+            }
+
+            if (scenario == "override")
+            {
+                s.Settings.StrmBaseUrl = server + "/media";
+            }
+
+            var root = Directory.CreateTempSubdirectory();
+            try
+            {
+                Mocker.Resolve<RootFolderRepository>().TryAdd(root.FullName, root.FullName);
+                var folder = root.CreateSubdirectory("The.Clockwork.Badger.S02E01");
+                s.History[0] = s.Rows[0] = s.Rows[0] with { Title = folder.Name, OutputPath = folder.FullName };
+                var path = Path.Combine(folder.FullName, "episode.mkv.STRM");
+                var prefix = scenario == "override" ? "media" : "view";
+                var target = $"/dl/{prefix}/.ids/a/b?downloadKey=private&extension=mkv";
+                var pointer = origin + target;
+                File.WriteAllText(path, "\uFEFF" + pointer + "\r\n" + (scenario == "oversized" ? new string(' ', 8192) : ""));
+                s.Candidates = [s.Candidate(path)];
+                var media = Path.Combine(root.FullName, "episode.mkv");
+                WriteTracks(media, "spa", scenario == "secondary" ? "English" : "Spanish");
+                var body = File.ReadAllBytes(media);
+                var reads = 0;
+                s.Before = request =>
+                {
+                    if (scenario == "changed" && request.Url.FullUri.Contains("/manualimport") && ++reads == 2)
+                    {
+                        File.WriteAllText(path, "\uFEFF" + pointer.Replace("/a/b", "/a/c") + "\r\n");
+                    }
+                };
+
+                async Task Serve()
+                {
+                    for (var i = 0; i < requests; i++)
+                    {
+                        using var client = await socket.AcceptTcpClientAsync();
+                        using var stream = client.GetStream();
+                        using var reader = new StreamReader(stream);
+                        var expected = scenario == "changed" && i == 1 ? target.Replace("/a/b", "/a/c") : target;
+                        (await reader.ReadLineAsync()).Should().Be($"GET {(proxied ? pointer : expected)} HTTP/1.1");
+                        var authenticated = false;
+                        while (await reader.ReadLineAsync() is { Length: > 0 } header)
+                        {
+                            if (header == "Proxy-Authorization: Basic dXNlcjpwQHNz")
+                            {
+                                authenticated = true;
+                            }
+                            else
+                            {
+                                header.Should().NotContain("secret").And.NotContain("Authorization");
+                            }
+                        }
+
+                        authenticated.Should().Be(proxied);
+                        var status = scenario is "redirect" or "proxyRedirect" ? $"302 Found\r\nLocation: {server}/other" : "200 OK";
+                        await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {body.Length}\r\n\r\n"));
+                        await stream.WriteAsync(body);
+                    }
+                }
+
+                var served = Serve();
+                RunJob(s).Should().Be(JobState.Succeeded);
+                await served.WaitAsync(TimeSpan.FromSeconds(2));
+                socket.Pending().Should().BeFalse();
+                s.Report.Items.Single().Reason.Should().Be(reason);
+                s.Writes.Should().Be(reason == "localizedRemoved" ? 1 : 0);
+                STJson.ToJson(s.Report).Should().NotContain("private").And.NotContain("downloadKey").And.NotContain(server);
+            }
+            finally
+            {
+                root.Delete(true);
+            }
         }
 
         [TestCase("mapped", "localizedRemoved")]

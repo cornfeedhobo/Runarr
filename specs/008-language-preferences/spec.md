@@ -11,7 +11,7 @@
 
 ## Boundaries
 
-Keep the existing Sonarr job, queue scope, actions and confirmation model. Check files reported by Sonarr under configured Runarr roots. Exclude library walks, direct filesystem changes, imports, track switching, speech recognition, remote stream resolution and additional search requests. A kept download remains in the queue. A protected or uncertain member protects the whole transfer.
+Keep the existing Sonarr job, queue scope, actions and confirmation model. Check files reported by Sonarr under configured Runarr roots. For a local `.strm` pointer, pass its trusted HTTP or HTTPS URL to ffprobe. Exclude library walks, direct filesystem changes, imports, track switching, speech recognition and additional search requests. A kept download remains in the queue. A protected or uncertain member protects the whole transfer.
 
 ## Acceptance
 

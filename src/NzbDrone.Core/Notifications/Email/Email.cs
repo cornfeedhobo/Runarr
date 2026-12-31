@@ -2,25 +2,29 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FluentValidation.Results;
+using MailKit.Net.Proxy;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
 using NLog;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Common.Http.Dispatchers;
+using NzbDrone.Common.Http.Proxy;
 
 namespace NzbDrone.Core.Notifications.Email
 {
     public class Email : NotificationBase<EmailSettings>
     {
         private readonly ICertificateValidationService _certificateValidationService;
+        private readonly IHttpProxySettingsProvider _proxies;
         private readonly Logger _logger;
 
         public override string Name => "Email";
 
-        public Email(ICertificateValidationService certificateValidationService, Logger logger)
+        public Email(ICertificateValidationService certificateValidationService, IHttpProxySettingsProvider proxies, Logger logger)
         {
             _certificateValidationService = certificateValidationService;
+            _proxies = proxies;
             _logger = logger;
         }
 
@@ -105,6 +109,21 @@ namespace NzbDrone.Core.Notifications.Email
         {
             using var client = new SmtpClient();
             client.Timeout = 10000;
+            var (proxy, _) = _proxies.GetProxySettings(new UriBuilder("smtp", settings.Server, settings.Port).Uri);
+            if (proxy != null)
+            {
+                var address = proxy.GetAddress();
+                var host = address.IdnHost;
+                var port = address.Port;
+                var credentials = proxy.GetCredentials();
+                client.ProxyClient = proxy.Type switch
+                {
+                    ProxyType.Http => credentials == null ? new HttpProxyClient(host, port) : new HttpProxyClient(host, port, credentials),
+                    ProxyType.Socks4 => credentials == null ? new Socks4aClient(host, port) : new Socks4aClient(host, port, credentials),
+                    ProxyType.Socks5 => credentials == null ? new Socks5Client(host, port) : new Socks5Client(host, port, credentials),
+                    _ => throw new InvalidOperationException("Unsupported proxy type")
+                };
+            }
 
             var useEncyption = (EmailEncryptionType)settings.UseEncryption;
 
@@ -117,7 +136,8 @@ namespace NzbDrone.Core.Notifications.Email
                 _ => SecureSocketOptions.Auto
             };
 
-            client.ServerCertificateValidationCallback = _certificateValidationService.ShouldByPassValidationError;
+            client.ServerCertificateValidationCallback = (sender, certificate, chain, errors) =>
+                _certificateValidationService.ShouldByPassValidationError(sender, certificate, chain, errors, proxy != null);
 
             _logger.Debug("Connecting to mail server");
 

@@ -14,6 +14,17 @@ namespace NzbDrone.Core.Jobs
         // Distinct job definitions can select the same application.
         private static readonly SemaphoreSlim Dispatch = new(1);
         protected CancellationToken Token => token;
+        protected string StreamBaseUrl(string client)
+        {
+            if (!string.IsNullOrEmpty(app.StrmBaseUrl))
+            {
+                return app.StrmBaseUrl;
+            }
+
+            return client == app.NzbDavClientName && !string.IsNullOrEmpty(app.NzbDavBaseUrl)
+                ? app.NzbDavBaseUrl.TrimEnd('/') + "/view/" : null;
+        }
+
         protected string LocalAudioPath(string remotePath)
         {
             var path = RemotePathMapping.Resolve(remotePath, context.Mappings);

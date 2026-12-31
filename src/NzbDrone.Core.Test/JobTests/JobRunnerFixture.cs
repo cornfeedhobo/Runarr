@@ -39,7 +39,7 @@ namespace NzbDrone.Core.Test.JobTests
         [Test]
         public void audio_cleanup_skips_due_slot_without_a_root()
         {
-            var runner = CreateRunner(new RemoveLocalizedReleases(null, null));
+            var runner = CreateRunner(new RemoveLocalizedReleases(null, null, null));
             runner.Handle(new ApplicationStartedEvent());
             try
             {
