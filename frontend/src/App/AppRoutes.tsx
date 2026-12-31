@@ -7,6 +7,7 @@ import Jobs from 'Jobs/Jobs';
 import ApplicationSettings from 'Settings/Applications/ApplicationSettings';
 import DevelopmentSettingsConnector from 'Settings/Development/DevelopmentSettingsConnector';
 import GeneralSettingsConnector from 'Settings/General/GeneralSettingsConnector';
+import MediaManagement from 'Settings/MediaManagement/MediaManagement';
 import NotificationSettings from 'Settings/Notifications/NotificationSettings';
 import Settings from 'Settings/Settings';
 import TagSettings from 'Settings/Tags/TagSettings';
@@ -45,6 +46,8 @@ function AppRoutes() {
       */}
 
       <Route exact={true} path="/settings" component={Settings} />
+
+      <Route path="/settings/mediamanagement" component={MediaManagement} />
 
       <Route path="/settings/applications" component={ApplicationSettings} />
 

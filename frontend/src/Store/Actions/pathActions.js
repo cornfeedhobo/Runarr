@@ -13,6 +13,7 @@ export const section = 'paths';
 // State
 
 export const defaultState = {
+  requestId: 0,
   currentPath: '',
   isPopulated: false,
   isFetching: false,
@@ -42,7 +43,8 @@ export const clearPaths = createAction(CLEAR_PATHS);
 export const actionHandlers = handleThunks({
 
   [FETCH_PATHS]: function(getState, payload, dispatch) {
-    dispatch(set({ section, isFetching: true }));
+    const requestId = getState().paths.requestId + 1;
+    dispatch(set({ section, isFetching: true, requestId }));
 
     const {
       path,
@@ -60,6 +62,10 @@ export const actionHandlers = handleThunks({
     }).request;
 
     promise.done((data) => {
+      if (getState().paths.requestId !== requestId) {
+        return;
+      }
+
       dispatch(updatePaths({ path, ...data }));
 
       dispatch(set({
@@ -71,6 +77,10 @@ export const actionHandlers = handleThunks({
     });
 
     promise.fail((xhr) => {
+      if (getState().paths.requestId !== requestId) {
+        return;
+      }
+
       dispatch(set({
         section,
         isFetching: false,
@@ -98,15 +108,6 @@ export const reducers = createHandleActions({
     return newState;
   },
 
-  [CLEAR_PATHS]: (state, { payload }) => {
-    const newState = Object.assign({}, state);
-
-    newState.path = '';
-    newState.directories = [];
-    newState.files = [];
-    newState.parent = '';
-
-    return newState;
-  }
+  [CLEAR_PATHS]: (state) => ({ ...defaultState, requestId: state.requestId + 1 })
 
 }, defaultState, section);

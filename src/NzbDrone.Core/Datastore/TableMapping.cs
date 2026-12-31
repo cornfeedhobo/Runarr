@@ -11,6 +11,7 @@ using NzbDrone.Core.Instrumentation;
 using NzbDrone.Core.Jobs;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Notifications;
+using NzbDrone.Core.RootFolders;
 using NzbDrone.Core.Tags;
 using NzbDrone.Core.ThingiProvider;
 using NzbDrone.Core.Update.History;
@@ -32,6 +33,7 @@ namespace NzbDrone.Core.Datastore
             RegisterMappers();
 
             Mapper.Entity<Config>("Config").RegisterModel();
+            Mapper.Entity<RootFolder>("RootFolders").RegisterModel();
 
             Mapper.Entity<Job>("Jobs").RegisterModel();
             Mapper.Entity<JobRun>("JobRuns").RegisterModel();

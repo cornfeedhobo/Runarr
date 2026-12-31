@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -49,7 +50,85 @@ namespace NzbDrone.Automation.Test
 
         private void Click(string label) => _page.Find(By.XPath($"//button[normalize-space()='{label}' or @aria-label='{label}']")).Click();
 
-        private void WaitForJob(string text)
+        [Test]
+        public void media_management()
+        {
+            var temp = Directory.CreateTempSubdirectory();
+            var root = temp.CreateSubdirectory("Runarr media");
+            var wait = new WebDriverWait(driver, TimeSpan.FromSeconds(10));
+            try
+            {
+                _page.SettingNavIcon.Click();
+                var links = By.CssSelector("a[href$='/settings/mediamanagement']");
+                wait.Until(d => d.FindElements(links).Count >= 2);
+                driver.FindElements(links).Last().Click();
+                _page.Find(By.TagName("legend")).Text.Should().Be("Root Folders");
+                Click("Add Root Folder");
+                var input = _page.Find(By.Name("rootFolderPath"));
+                input.SendKeys(root.FullName);
+                input.SendKeys(Keys.Tab);
+                wait.Until(d => !d.SwitchTo().ActiveElement().Equals(input));
+                Click("Cancel");
+                driver.FindElements(By.CssSelector("tbody tr")).Should().BeEmpty();
+
+                Click("Add Root Folder");
+                _page.Find(By.Name("rootFolderPath")).SendKeys(root.FullName);
+                Click("Ok");
+                wait.Until(d => d.FindElements(By.CssSelector("tbody tr, [role=alert]")).Any());
+                _page.Find(By.TagName("fieldset")).Text.Should().Contain(root.FullName);
+                Click("Add Root Folder");
+                input = _page.Find(By.Name("rootFolderPath"));
+                input.SendKeys(root.Parent.FullName + Path.DirectorySeparatorChar + Keys.Tab);
+                _page.Find(By.XPath($"//td[normalize-space()='{root.Name}']")).Click();
+                wait.Until(_ => Path.TrimEndingDirectorySeparator(input.GetDomProperty("value")) == root.FullName);
+                Click("Ok");
+                wait.Until(d => d.FindElement(By.CssSelector("[role=alert]")).Text.Contains("already configured"));
+                driver.Navigate().Refresh();
+                WaitForFirstRow(root.FullName);
+                driver.FindElements(By.CssSelector("tbody tr")).Should().HaveCount(1);
+                _page.Find(links).Click();
+                var offline = root.FullName + "-offline";
+                Directory.Move(root.FullName, offline);
+                try
+                {
+                    driver.Navigate().Refresh();
+                    WaitForFirstRow("Unavailable");
+                    Click("Remove root folder " + root.FullName);
+                    wait.Until(d => d.PageSource.Contains("Files and folders will stay on disk."));
+                    Click("Cancel");
+                    WaitForFirstRow("Unavailable");
+                    _page.Find(By.CssSelector("tbody td:nth-child(2)")).Text.Should().Be("-");
+                }
+                finally
+                {
+                    Directory.Move(offline, root.FullName);
+                }
+
+                driver.Navigate().Refresh();
+                WaitForFirstRow(root.FullName);
+                _page.Find(By.CssSelector("tbody tr")).Text.Should().NotContain("Unavailable");
+                _page.Find(By.CssSelector("tbody td:nth-child(2)")).Text.Should().Contain("B");
+                Click("Remove root folder " + root.FullName);
+                var confirm = _page.Find(By.XPath("//button[normalize-space()='Remove']"));
+                confirm.SendKeys(Keys.Enter + Keys.Enter);
+                wait.Until(d => !d.FindElements(By.CssSelector("tbody tr")).Any());
+                wait.Until(d => d.SwitchTo().ActiveElement().Text == "Add Root Folder");
+                driver.ExecuteScript("return performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname.includes('/rootfolder/')).length").Should().Be(1L);
+                driver.Navigate().Refresh();
+                _page.Find(By.TagName("legend")).Text.Should().Be("Root Folders");
+                _page.WaitForNoSpinner();
+                driver.FindElements(By.CssSelector("tbody tr")).Should().BeEmpty();
+                Directory.Exists(root.FullName).Should().BeTrue();
+            }
+            finally
+            {
+                root.Delete();
+                temp.Delete();
+                driver.Navigate().GoToUrl($"http://localhost:{_runner.Port}/");
+            }
+        }
+
+        private void WaitForFirstRow(string text)
         {
             new WebDriverWait(driver, TimeSpan.FromSeconds(10)).Until(d => d.FindElement(By.CssSelector("tbody tr")).Text.Contains(text));
         }
@@ -75,7 +154,7 @@ namespace NzbDrone.Automation.Test
             _page.Find(By.CssSelector("tbody tr[data-result]"));
             driver.Url.Should().Contain("jobId=").And.NotContain("resultId=");
             _page.JobsNavIcon.Click();
-            WaitForJob("Manual only");
+            WaitForFirstRow("Manual only");
         }
 
         private void ConfigureCleanup(Action denyRootFolders)
@@ -97,7 +176,7 @@ namespace NzbDrone.Automation.Test
             _page.Find(By.XPath("//label[contains(.,'Test Sonarr')]")).Click();
             driver.FindElements(By.XPath("//label[contains(.,'Test Radarr')]")).Should().BeEmpty();
             Click("Save");
-            WaitForJob("Preview only");
+            WaitForFirstRow("Preview only");
             Click("Run Now");
             CheckReport("1 kept", 1);
             _page.Find(By.CssSelector("tbody a[aria-label='History']")).Click();
@@ -119,7 +198,7 @@ namespace NzbDrone.Automation.Test
 
             Click("Close");
             _page.JobsNavIcon.Click();
-            WaitForJob("Manual only");
+            WaitForFirstRow("Manual only");
             denyRootFolders();
             Click("Run Now");
             CheckReport("HTTP 403", 2, "Sonarr GET /api/v3/rootfolder", "0 of 1 transfers evaluated", "No cleanup actions were attempted", "Not evaluated");
@@ -165,7 +244,7 @@ namespace NzbDrone.Automation.Test
                 _page.Find(By.CssSelector("#editJob summary")).Click();
                 Click("Select all");
                 Click("Save");
-                WaitForJob("Find both");
+                WaitForFirstRow("Find both");
                 Click("Edit Job");
                 _page.Find(By.Name("concurrentSearches")).Selected.Should().BeFalse();
                 Click("Cancel");
@@ -277,7 +356,7 @@ namespace NzbDrone.Automation.Test
                     _page.Find(By.Name("name")).SendKeys(Keys.End + " edited");
                     driver.FindElements(By.XPath("//button[normalize-space()='Delete']")).Should().BeEmpty();
                     Click("Save");
-                    WaitForJob("Find both edited");
+                    WaitForFirstRow("Find both edited");
                 }
                 finally
                 {
@@ -311,7 +390,7 @@ namespace NzbDrone.Automation.Test
                 _page.Find(By.CssSelector("button[form='editJob']")).Enabled.Should().BeFalse();
                 interval.SendKeys(Keys.Control + "a" + Keys.Null + "15");
                 Click("Save");
-                WaitForJob("Every 15 min");
+                WaitForFirstRow("Every 15 min");
                 _page.Find(By.CssSelector("tbody tr")).Size.Height.Should().BeInRange(34, 42);
                 _page.Find(By.CssSelector("tr [aria-label='Ready']"));
                 Click("Edit Job");
@@ -319,7 +398,7 @@ namespace NzbDrone.Automation.Test
                 driver.FindElements(By.CssSelector("#editJob input:checked")).Count.Should().Be(2);
                 _page.Find(By.Name("intervalMinutes")).SendKeys(Keys.Control + "a" + Keys.Null + Keys.Backspace);
                 Click("Save");
-                WaitForJob("Manual only");
+                WaitForFirstRow("Manual only");
                 Click("Run Now");
                 CheckReport(NoMatches, 2);
                 mode = "partial";

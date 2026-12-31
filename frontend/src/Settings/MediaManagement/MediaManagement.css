@@ -1,0 +1,22 @@
+.path {
+  overflow-wrap: anywhere;
+
+  margin-right: 8px;
+  white-space: pre-wrap;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+
+  margin-bottom: 12px;
+}
+
+.field > span {
+  font-weight: 600;
+}
+
+.space {
+  white-space: nowrap;
+}

@@ -28,6 +28,38 @@ If the connection test fails, check the address from Runarr's network,
 including the URL base. A redirect to a login page cannot serve API requests.
 The Sonarr connection test does not test TVmaze or NZBdav.
 
+## Track media folders
+
+Open **Settings → Media Management → Add Root Folder**. Browse or enter
+the full path as Runarr sees it. For containers, mount the directory in
+Runarr first. A read-only mount works. You can add several folders without
+connecting an app. Each selection saves immediately.
+
+Reload the page to check access and free space again. **Unavailable**
+means Runarr could not read the directory. A dash means the free space
+is unknown. Zero means the volume is full.
+
+**Remove** stops tracking the selected path after confirmation, even if
+the directory is offline. Files stay on disk.
+
+### Remote Path Mappings
+
+If Sonarr and Runarr see the same files at the same paths, no mapping is
+needed. If their paths differ, open **Settings → Media Management → Add
+Remote Path Mapping**. Choose the application, enter its directory under
+**Remote Path** and select the matching Runarr root under **Local Path**.
+
+| Application | Remote Path | Local Path |
+| --- | --- | --- |
+| Sonarr TV | `/downloads` | `/mnt/tv` |
+| Sonarr Anime | `/downloads` | `/mnt/anime` |
+
+If Sonarr Anime reports `/downloads/Show/episode.mkv`, Runarr reads
+`/mnt/anime/Show/episode.mkv`. Each application has its own mappings.
+The most specific matching directory wins.
+
+To remove a mapped root folder, edit or remove its mappings first.
+
 ## Run and schedule jobs
 
 Open **Jobs → Add Job**. Choose a job type, enter a name and select at
@@ -71,6 +103,9 @@ with the **Runarr** API key in the `X-Api-Key` header. Use
 
 | Request | Purpose |
 | --- | --- |
+| `GET /api/v1/rootfolder` | List local root folders and their IDs. |
+| `GET /api/v1/remotepathmapping` | List remote paths and their local folders. |
+| `POST /api/v1/remotepathmapping` | Add a mapping with `applicationId`, `remotePath` and `rootFolderId`. Use `PUT` or `DELETE` on `/api/v1/remotepathmapping/{id}` to change or remove it. |
 | `GET /api/v1/jobs/types` | List available job types and compatible apps on this server. |
 | `GET /api/v1/jobs` | List saved jobs. Add `?includeLatestAttempt=false` to omit reports. |
 | `PUT /api/v1/jobs/{id}` | Replace a job's settings. Send the full definition, including job-specific options. |

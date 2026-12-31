@@ -36,6 +36,10 @@ const links = [
     to: '/settings',
     children: [
       {
+        title: () => translate('MediaManagement'),
+        to: '/settings/mediamanagement'
+      },
+      {
         title: () => translate('Apps'),
         to: '/settings/applications'
       },

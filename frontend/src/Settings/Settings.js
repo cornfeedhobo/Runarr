@@ -16,6 +16,17 @@ function Settings() {
       <PageContentBody>
         <Link
           className={styles.link}
+          to="/settings/mediamanagement"
+        >
+          {translate('MediaManagement')}
+        </Link>
+
+        <div className={styles.summary}>
+          {translate('MediaManagementSummary')}
+        </div>
+
+        <Link
+          className={styles.link}
           to="/settings/applications"
         >
           {translate('Apps')}

@@ -1,0 +1,136 @@
+using System.Data;
+using System.Linq;
+using Dapper;
+using FluentValidation;
+using FluentValidation.Results;
+using NzbDrone.Core.Datastore;
+using NzbDrone.Core.Messaging.Events;
+
+namespace NzbDrone.Core.RootFolders
+{
+    public interface IRootFolderRepository : IBasicRepository<RootFolder>
+    {
+        int? TryAdd(string path, string pathKey);
+        bool Remove(int id);
+        RemotePathMapping[] Mappings(int? applicationId = null);
+        RemotePathMapping SaveMapping(int? id, int applicationId, string remotePath, int rootFolderId);
+        bool RemoveMapping(int id);
+    }
+
+    public class RootFolderRepository : BasicRepository<RootFolder>, IRootFolderRepository
+    {
+        private const string SelectMappings = """
+            SELECT m.*, r."Path" AS "LocalPath" FROM "RemotePathMappings" m
+            JOIN "RootFolders" r ON m."RootFolderId" = r."Id"
+            """;
+
+        public RootFolderRepository(IMainDatabase database, IEventAggregator events)
+            : base(database, events)
+        {
+        }
+
+        private void LockRoots(IDbConnection db, IDbTransaction tx)
+        {
+            if (_database.DatabaseType == DatabaseType.PostgreSQL)
+            {
+                db.Execute("""LOCK TABLE "RootFolders" IN SHARE ROW EXCLUSIVE MODE""", transaction: tx);
+            }
+        }
+
+        public bool Remove(int id)
+        {
+            using var db = _database.OpenConnection();
+            using var tx = db.BeginTransaction();
+            LockRoots(db, tx);
+            if (db.ExecuteScalar<bool>("""SELECT EXISTS (SELECT 1 FROM "RemotePathMappings" WHERE "RootFolderId" = @id)""", new { id }, tx))
+            {
+                throw Invalid("RootFolderId", "Remove or edit the remote path mappings that use this root folder first.");
+            }
+
+            if (db.Execute("""DELETE FROM "RootFolders" WHERE "Id" = @id""", new { id }, tx) == 0)
+            {
+                return false;
+            }
+
+            tx.Commit();
+            return true;
+        }
+
+        private static ValidationException Invalid(string field, string message) => new(new[] { new ValidationFailure(field, message) });
+
+        public RemotePathMapping[] Mappings(int? applicationId = null)
+        {
+            using var db = _database.OpenConnection();
+            var filter = applicationId.HasValue ? """ WHERE m."ApplicationId" = @applicationId""" : "";
+            return db.Query<RemotePathMapping>(SelectMappings + filter + """ ORDER BY m."ApplicationId", m."RemotePath" """, new { applicationId }).ToArray();
+        }
+
+        public RemotePathMapping SaveMapping(int? id, int applicationId, string remotePath, int rootFolderId)
+        {
+            remotePath = RemotePathMapping.Canonical(remotePath)?.TrimEnd('/') ??
+                throw Invalid("RemotePath", "Enter an absolute remote directory without . or .. segments.");
+
+            using var db = _database.OpenConnection();
+            using var tx = db.BeginTransaction();
+            LockRoots(db, tx);
+            var previous = id.HasValue ? db.QuerySingleOrDefault<RemotePathMapping>(SelectMappings + """ WHERE m."Id" = @id""", new { id }, tx)
+                ?? throw new ModelNotFoundException(typeof(RemotePathMapping), id.Value) : null;
+            var args = new { id, applicationId, remotePath, rootFolderId };
+            if (!db.ExecuteScalar<bool>("""SELECT EXISTS (SELECT 1 FROM "Applications" WHERE "Id" = @applicationId)""", args, tx))
+            {
+                throw Invalid("ApplicationId", "Select a saved application.");
+            }
+
+            var localPath = db.QuerySingleOrDefault<string>("""SELECT "Path" FROM "RootFolders" WHERE "Id" = @rootFolderId""", args, tx)
+                ?? throw Invalid("RootFolderId", "Select a configured root folder.");
+            if (previous != null && previous.ApplicationId == applicationId && previous.RemotePath == remotePath && previous.RootFolderId == rootFolderId)
+            {
+                return previous;
+            }
+
+            if (db.ExecuteScalar<bool>("""SELECT EXISTS (SELECT 1 FROM "RemotePathMappings" WHERE "ApplicationId" = @applicationId AND "RemotePath" = @remotePath AND "Id" <> COALESCE(@id, 0))""", args, tx))
+            {
+                throw Invalid("RemotePath", "This application already has a mapping for that remote path.");
+            }
+
+            const string insert = """
+                INSERT INTO "RemotePathMappings" ("ApplicationId", "RemotePath", "RootFolderId")
+                VALUES (@applicationId, @remotePath, @rootFolderId) RETURNING "Id"
+                """;
+            const string update = """
+                UPDATE "RemotePathMappings" SET "ApplicationId" = @applicationId, "RemotePath" = @remotePath, "RootFolderId" = @rootFolderId
+                WHERE "Id" = @id RETURNING "Id"
+                """;
+            var key = db.QuerySingle<int>(id.HasValue ? update : insert, args, tx);
+            tx.Commit();
+
+            return new RemotePathMapping { Id = key, ApplicationId = applicationId, RemotePath = remotePath, RootFolderId = rootFolderId, LocalPath = localPath };
+        }
+
+        public bool RemoveMapping(int id)
+        {
+            using var db = _database.OpenConnection();
+            using var tx = db.BeginTransaction();
+            LockRoots(db, tx);
+            var appId = db.QuerySingleOrDefault<int?>("""DELETE FROM "RemotePathMappings" WHERE "Id" = @id RETURNING "ApplicationId" """, new { id }, tx);
+            if (!appId.HasValue)
+            {
+                return false;
+            }
+
+            tx.Commit();
+
+            return true;
+        }
+
+        public int? TryAdd(string path, string pathKey)
+        {
+            using var db = _database.OpenConnection();
+            const string sql = """
+                INSERT INTO "RootFolders" ("Path", "PathKey") VALUES (@path, @pathKey)
+                ON CONFLICT ("PathKey") DO NOTHING RETURNING "Id"
+                """;
+            return db.QuerySingleOrDefault<int?>(sql, new { path, pathKey });
+        }
+    }
+}

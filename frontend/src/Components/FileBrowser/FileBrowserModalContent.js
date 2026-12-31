@@ -40,23 +40,8 @@ class FileBrowserModalContent extends Component {
     this._scrollerRef = React.createRef();
 
     this.state = {
-      isFileBrowserModalOpen: false,
       currentPath: props.value
     };
-  }
-
-  componentDidUpdate(prevProps, prevState) {
-    const {
-      currentPath
-    } = this.props;
-
-    if (
-      currentPath !== this.state.currentPath &&
-      currentPath !== prevState.currentPath
-    ) {
-      this.setState({ currentPath });
-      this._scrollerRef.current.scrollTop = 0;
-    }
   }
 
   //
@@ -67,6 +52,8 @@ class FileBrowserModalContent extends Component {
   };
 
   onRowPress = (path) => {
+    this.setState({ currentPath: path });
+    this._scrollerRef.current.scrollTop = 0;
     this.props.onFetchPaths(path);
   };
 
@@ -103,7 +90,7 @@ class FileBrowserModalContent extends Component {
         onModalClose={onModalClose}
       >
         <ModalHeader>
-          File Browser
+          {translate('FileBrowser')}
         </ModalHeader>
 
         <ModalBody
@@ -152,7 +139,7 @@ class FileBrowserModalContent extends Component {
                       emptyParent &&
                         <FileBrowserRow
                           type="computer"
-                          name="My Computer"
+                          name={translate('MyComputer')}
                           path={parent}
                           onPress={this.onRowPress}
                         />
