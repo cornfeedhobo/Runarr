@@ -229,6 +229,8 @@ namespace NzbDrone.Automation.Test
             _page.Find(By.CssSelector("#editJob a[href$='/settings/mediamanagement']"));
             _page.Find(By.Id("jobDescription")).Text.Should().Contain("audio").And.Contain("delete").And.Contain("NZBdav");
             _page.Find(By.Name("confirmEnabled")).Selected.Should().BeFalse();
+            _page.Find(By.Name("confirmEnabled")).Enabled.Should().BeFalse();
+            _page.Find(By.CssSelector("#editJob [role='status']")).Text.Should().Contain("Save and reopen").And.Contain("Run Now");
             new SelectElement(_page.Find(By.Name("blocklistMethod"))).SelectedOption.Text.Should().Be("Blocklist and Search");
             _page.Find(By.Id("appSummary")).SendKeys(Keys.Space);
             _page.Find(By.XPath("//label[contains(.,'Test Sonarr')]")).Click();
@@ -267,6 +269,7 @@ namespace NzbDrone.Automation.Test
             WaitForFirstRow("Preview only");
             Click("Edit Job");
             _page.Find(By.Id("languageSummary")).Text.Should().Be("English");
+            driver.FindElements(By.CssSelector("#editJob [role='status']")).Should().BeEmpty();
             _page.Find(By.Name("confirmEnabled")).SendKeys(Keys.Space);
             _page.Find(By.Id("languageSummary")).SendKeys(Keys.Space);
             _page.Find(By.XPath("//label[normalize-space()='Spanish']//input")).SendKeys(Keys.Space);
@@ -370,9 +373,10 @@ namespace NzbDrone.Automation.Test
                         }
                     }
                 }),
-                _ => Results.Ok(new { page = 1, pageSize = 100, totalRecords = 1, records = new[] { new { id = 1, status = "completed", trackedDownloadState = "importBlocked", downloadId = "pack" } } })
+                _ => Results.Ok(new { page = 1, pageSize = 100, totalRecords = 1, records = new[] { new { id = 1, status = "completed", trackedDownloadState = "importBlocked", downloadId = "pack", outputPath = "/dl/Release" } } })
             });
             app.MapGet("/base/api/v3/rootfolder", () => mode == "localized" ? Results.Ok(new[] { new { path = "/tv" } }) : Results.StatusCode(403));
+            app.MapGet("/base/api/v3/filesystem/mediafiles", () => Results.Ok(Array.Empty<object>()));
             app.MapGet("/base/api/v3/manualimport", () => mode == "localized" ? Results.Ok(new[] { new { path = $"/dl/{rocko}/{rocko}.mkv", size = 100 } }) : Results.Ok(Array.Empty<object>()));
             app.MapGet("/base/api/v3/episode", () => Results.Ok(new[] { episode }));
             app.MapGet("/base/api/v3/qualityprofile", () => Results.Ok(new[] { new { id = 1, name = "Balanced", formatItems = new[] { new { format = 1, score = 10 } } } }));
@@ -590,7 +594,10 @@ namespace NzbDrone.Automation.Test
                 preview.Text.Should().Contain("32, 40 or 64 hex digits").And.Contain("Sonarr").And.Contain("Radarr");
                 preview.Location.X.Should().BeGreaterThan(selector.Location.X + selector.Size.Width);
                 editor.Size.Width.Should().BeLessThanOrEqualTo(820);
-                editor.Size.Height.Should().BeLessThanOrEqualTo(420);
+                editor.Size.Height.Should().BeLessThanOrEqualTo(driver.Manage().Window.Size.Height);
+                _page.Find(By.Name("confirmEnabled")).Selected.Should().BeFalse();
+                new SelectElement(_page.Find(By.Name("removalMethod"))).Options.Should().HaveCount(3);
+                new SelectElement(_page.Find(By.Name("blocklistMethod"))).Options.Should().HaveCount(3);
                 _page.Find(By.CssSelector("#editJob summary")).Click();
                 Click("Select all");
                 Click("Clear");
@@ -615,7 +622,7 @@ namespace NzbDrone.Automation.Test
                 CheckReport(NoMatches, 2);
                 mode = "partial";
                 Click("Run Now");
-                CheckReport("No media files were available to preview.", 4);
+                CheckReport("No media files matched the queue output path.", 4);
                 mode = "failed";
                 Click("Run Now");
                 CheckReport("The app rejected its credentials.", 6);

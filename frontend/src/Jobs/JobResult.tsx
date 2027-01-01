@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'Components/Link/Link';
 import translate from 'Utilities/String/translate';
+import { progressText } from './JobHistoryRow';
 import {
   CleanupFailure,
   HistoryDetail,
@@ -29,9 +30,67 @@ function RequestFailure({ failure }: { failure: CleanupFailure }) {
   );
 }
 
+function ScanResult({ run }: { run: HistoryDetail }) {
+  return (
+    <div>
+      {run.state === 'interrupted' && (
+        <p>{translate('JobCleanupInterrupted')}</p>
+      )}
+      {!run.counts && !run.reason && run.state !== 'interrupted' && (
+        <p>{translate('JobNoEvidence')}</p>
+      )}
+      {run.reason && <p>{explanation(run.reason)}</p>}
+      {run.counts && <p>{translate('JobReport', { ...run.counts })}</p>}
+      {!run.counts?.unchecked &&
+        run.state === 'succeeded' &&
+        run.counts?.flagged === 0 && <p>{translate('JobNoMatches')}</p>}
+      {!!run.findings?.length && (
+        <>
+          <strong>{translate('JobHashedFilenameMatches')}</strong>
+          {run.findings.map((item) => (
+            <details key={item.reference} open={true}>
+              <summary>
+                {item.title} ({item.reference}) · {translate('JobAllHashNames')}
+              </summary>
+              <ul>
+                {item.filenames.map((file, index) => (
+                  <li key={index}>
+                    <code>{file}</code>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+        </>
+      )}
+      {!!run.unchecked?.length && (
+        <>
+          <strong>{translate('JobUnchecked')}</strong>
+          <ul>
+            {run.unchecked.map((item, index) => (
+              <li key={index}>
+                {item.title} ({item.reference}) · {explanation(item.reason)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function JobResult({ run }: { run: HistoryDetail }) {
+  if (run.progress) {
+    return <p role="status">{progressText(run.progress)}</p>;
+  }
+
+  const hashed = run.jobType === 'hashedFilenames';
   const localized = run.jobType === 'removeLocalizedReleases';
-  if (localized || run.jobType === 'removeWrongSeriesDownloads') {
+  if (
+    run.cleanup ||
+    localized ||
+    run.jobType === 'removeWrongSeriesDownloads'
+  ) {
     const { cleanup, reason, state } = run;
     if (!cleanup) {
       if (state === 'interrupted') {
@@ -63,6 +122,7 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
     );
     return (
       <div>
+        {hashed && <ScanResult run={run} />}
         {failure && (
           <p>
             <strong>
@@ -77,12 +137,13 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
         )}
         {missingCause && <p>{translate('JobCleanupMissingCause')}</p>}
         <p>
-          {unknownTotal
-            ? translate('JobCleanupUnknownTotal')
-            : translate('JobCleanupEvaluated', {
-                count: counts.evaluated,
-                total: items.length,
-              })}{' '}
+          {!hashed &&
+            (unknownTotal
+              ? translate('JobCleanupUnknownTotal')
+              : translate('JobCleanupEvaluated', {
+                  count: counts.evaluated,
+                  total: items.length,
+                }))}{' '}
           {counts.attempted
             ? translate('JobCleanupAttempted', { count: counts.attempted })
             : translate('JobCleanupNoActions')}
@@ -130,7 +191,7 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
           <p>
             {!options.confirmEnabled && (
               <strong>
-                {localized || counts.evaluated === 0
+                {hashed || localized || counts.evaluated === 0
                   ? translate('JobCleanupPreviewOnly')
                   : translate('JobCleanupPreviewCount', {
                       count: items.filter((item) => item.reason === 'preview')
@@ -162,7 +223,7 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
             )}
           </p>
         )}
-        {reason && !failure && <p>{explanation(reason)}</p>}
+        {!hashed && reason && !failure && <p>{explanation(reason)}</p>}
         {items.map((item, index) => (
           <details key={index}>
             <summary>
@@ -175,7 +236,8 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
               )}
             </summary>
             <p>
-              {item.client} · {item.reference}
+              {item.client && <>{item.client} · </>}
+              {item.reference}
             </p>
             {item.intended && (
               <p>
@@ -267,7 +329,7 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
               </p>
             )}
             <p>
-              {translate('JobCleanupSides', {
+              {translate(hashed ? 'JobCleanupAppSides' : 'JobCleanupSides', {
                 sonarr: cleanupLabel(item.sonarr),
                 downloader: cleanupLabel(item.downloader),
               })}
@@ -310,48 +372,5 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
     );
   }
 
-  return (
-    <div>
-      {run.state === 'interrupted' && <p>{translate('JobInterruptedHelp')}</p>}
-      {!run.counts && !run.reason && run.state !== 'interrupted' && (
-        <p>{translate('JobNoEvidence')}</p>
-      )}
-      {run.reason && <p>{explanation(run.reason)}</p>}
-      {run.counts && <p>{translate('JobReport', { ...run.counts })}</p>}
-      {!run.counts?.unchecked &&
-        run.state === 'succeeded' &&
-        run.counts?.flagged === 0 && <p>{translate('JobNoMatches')}</p>}
-      {!!run.findings?.length && (
-        <>
-          <strong>{translate('JobHashedFilenameMatches')}</strong>
-          {run.findings.map((item) => (
-            <details key={item.reference} open={true}>
-              <summary>
-                {item.title} ({item.reference}) · {translate('JobAllHashNames')}
-              </summary>
-              <ul>
-                {item.filenames.map((file, index) => (
-                  <li key={index}>
-                    <code>{file}</code>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ))}
-        </>
-      )}
-      {!!run.unchecked?.length && (
-        <>
-          <strong>{translate('JobUnchecked')}</strong>
-          <ul>
-            {run.unchecked.map((item, index) => (
-              <li key={index}>
-                {item.title} ({item.reference}) · {explanation(item.reason)}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
-  );
+  return <ScanResult run={run} />;
 }

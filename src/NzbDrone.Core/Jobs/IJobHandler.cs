@@ -18,7 +18,13 @@ namespace NzbDrone.Core.Jobs
         JobType Type { get; }
     }
 
-    public record AppJobContext(HashSet<(string Client, string Id)> Attempted, Func<bool> Current, CleanupOptions CleanupOptions = null, int ApplicationId = 0, int RunId = 0, string[] AudioRoots = null, RemotePathMapping[] Mappings = null);
+    public record JobProgress(int RunId, int ApplicationId, string Stage, int Completed, int Total, int Flagged, int Unchecked);
+
+    public record AppJobContext(HashSet<(string Client, string Id)> Attempted, Func<bool> Current, CleanupOptions CleanupOptions = null, int ApplicationId = 0, int RunId = 0, string[] AudioRoots = null, RemotePathMapping[] Mappings = null, Action<JobProgress> Report = null)
+    {
+        public void Progress(string stage, int completed = 0, int total = 0, int flagged = 0, int uncheckedCount = 0) =>
+            Report?.Invoke(new JobProgress(RunId, ApplicationId, stage, completed, total, flagged, uncheckedCount));
+    }
 
     public interface IAppJobHandler : IJobHandler
     {

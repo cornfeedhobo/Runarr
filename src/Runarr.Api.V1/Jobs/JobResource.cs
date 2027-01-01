@@ -31,10 +31,11 @@ namespace Runarr.Api.V1.Jobs
         public bool TargetAvailable { get; set; }
         public DateTime? NextDueUtc { get; set; }
         public JobState State { get; set; }
+        public JobProgress Progress { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public LatestAttempt LatestAttempt { get; set; }
 
-        public static JobResource From(Job job, Dictionary<int, string> targets, LatestAttempt latest) => new()
+        public static JobResource From(Job job, Dictionary<int, string> targets, LatestAttempt latest, JobProgress progress) => new()
         {
             Id = job.Id,
             Name = job.Name,
@@ -50,6 +51,7 @@ namespace Runarr.Api.V1.Jobs
             CleanupOptions = job.CleanupOptions,
             NextDueUtc = job.IsBusy() ? JobSchedule.Next(job, DateTime.UtcNow) : job.NextDueUtc,
             State = job.State,
+            Progress = job.IsBusy() ? progress : null,
             LatestAttempt = latest
         };
     }

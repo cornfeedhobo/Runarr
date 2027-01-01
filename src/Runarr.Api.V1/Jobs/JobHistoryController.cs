@@ -12,9 +12,12 @@ namespace Runarr.Api.V1.Jobs
     {
         private readonly JobHistoryRepository _history;
 
-        public JobHistoryController(JobHistoryRepository history)
+        private readonly IJobRunner _runner;
+
+        public JobHistoryController(JobHistoryRepository history, IJobRunner runner)
         {
             _history = history;
+            _runner = runner;
         }
 
         [HttpGet]
@@ -52,6 +55,12 @@ namespace Runarr.Api.V1.Jobs
         public ActionResult<JobHistoryDetail> Detail(int id)
         {
             var result = _history.Detail(id, DateTime.UtcNow);
+            if (result?.State == JobState.Running && _runner.Progress(result.JobId) is { } progress &&
+                progress.RunId == result.RunId && progress.ApplicationId == result.ApplicationId)
+            {
+                result.Progress = progress;
+            }
+
             return result == null ? NotFound() : result;
         }
     }

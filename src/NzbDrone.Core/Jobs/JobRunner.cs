@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -17,6 +18,7 @@ namespace NzbDrone.Core.Jobs
     public interface IJobRunner
     {
         void Run(int id);
+        JobProgress Progress(int id);
     }
 
     public class JobRunner : IJobRunner, IHandle<ApplicationStartedEvent>, IHandle<ApplicationShutdownRequested>
@@ -27,6 +29,9 @@ namespace NzbDrone.Core.Jobs
         private readonly Logger _logger;
         private readonly CancellationTokenSource _stop = new();
         private volatile bool _ready;
+        private readonly ConcurrentDictionary<int, JobProgress> _progress = new();
+
+        public JobProgress Progress(int id) => _progress.GetValueOrDefault(id);
 
         public JobRunner(IJobRepository jobs, JobService service, IEventAggregator events, Logger logger)
         {
@@ -220,14 +225,31 @@ namespace NzbDrone.Core.Jobs
                         return definition.JobType == job.JobType && (roots == null ||
                             (roots.SequenceEqual(_service.AudioRoots(job)) && mappings.SequenceEqual(_service.Mappings(app.Id)))) &&
                             (job.CleanupOptions?.SameSettings(definition.CleanupOptions) ?? definition.CleanupOptions == null) && definition.ApplicationIds.Contains(app.Id) &&
-                            app.Settings is SonarrSettings saved && _service.Target(app.Id, handler.Type)?.Settings is SonarrSettings current &&
+                            app.Settings is IApplicationSettings saved && _service.Target(app.Id, handler.Type)?.Settings is IApplicationSettings current &&
+                            saved.GetType() == current.GetType() &&
                             current.BaseUrl == saved.BaseUrl && current.ApiKey == saved.ApiKey &&
                             current.AuthUsername == saved.AuthUsername && current.AuthPassword == saved.AuthPassword &&
-                            current.NzbDavClientName == saved.NzbDavClientName && current.NzbDavBaseUrl == saved.NzbDavBaseUrl &&
-                            current.NzbDavApiKey == saved.NzbDavApiKey && current.StrmBaseUrl == saved.StrmBaseUrl;
+                            (saved is not SonarrSettings s || (current is SonarrSettings c &&
+                            c.NzbDavClientName == s.NzbDavClientName && c.NzbDavBaseUrl == s.NzbDavBaseUrl &&
+                            c.NzbDavApiKey == s.NzbDavApiKey && c.StrmBaseUrl == s.StrmBaseUrl));
                     }
 
-                    await ((IAppJobHandler)handler).Execute((IApplicationSettings)app.Settings, evidence, new AppJobContext(attempted, Current, job.CleanupOptions, app.Id, run.Id, roots, mappings), _stop.Token);
+                    var lastUpdate = 0L;
+                    void Report(JobProgress progress)
+                    {
+                        var previous = Progress(job.Id);
+                        _progress[job.Id] = progress;
+                        var now = Environment.TickCount64;
+                        if (previous?.Stage != progress.Stage || now - lastUpdate >= 2000)
+                        {
+                            lastUpdate = now;
+                            _events.PublishEvent(new JobsUpdatedEvent());
+                        }
+                    }
+
+                    var context = new AppJobContext(attempted, Current, job.CleanupOptions, app.Id, run.Id, roots, mappings, Report);
+                    context.Progress("queue");
+                    await ((IAppJobHandler)handler).Execute((IApplicationSettings)app.Settings, evidence, context, _stop.Token);
                 }
                 catch (OperationCanceledException) when (_stop.IsCancellationRequested)
                 {
@@ -241,6 +263,10 @@ namespace NzbDrone.Core.Jobs
                 {
                     evidence.Reason = "runnerFailure";
                 }
+                finally
+                {
+                    _progress.TryRemove(job.Id, out _);
+                }
 
                 if (_stop.IsCancellationRequested)
                 {
@@ -252,9 +278,9 @@ namespace NzbDrone.Core.Jobs
                 result.State = evidence.Cleanup switch
                 {
                     { Failure: not null, Attempted: 0 } => JobState.Failed,
-                    { } cleanup when cleanup.Failed + cleanup.Unconfirmed > 0 || cleanup.PendingReferences?.Count > 0 || evidence.Reason != null => JobState.Partial,
+                    { } cleanup when cleanup.Failed + cleanup.Unconfirmed > 0 || cleanup.PendingReferences?.Count > 0 => JobState.Partial,
                     null when evidence.Counts == null => JobState.Failed,
-                    null when evidence.Counts.Unchecked > 0 => JobState.Partial,
+                    _ when evidence.Counts?.Unchecked > 0 || evidence.Reason != null => JobState.Partial,
                     _ => JobState.Succeeded
                 };
                 result.FinishedAt = now;

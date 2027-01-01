@@ -37,7 +37,7 @@ namespace NzbDrone.Core.Jobs
                     return item;
                 }
 
-                var episodes = await _sonarr.Episodes(row.SeriesId, Token);
+                var episodes = await _client.Episodes(row.SeriesId, Token);
                 if (members.Any(r => UnknownTitle(r.Episode.Title) || !episodes.Any(e =>
                     e.Id == r.EpisodeId && e.SeasonNumber == r.SeasonNumber && e.EpisodeNumber == r.Episode.EpisodeNumber &&
                     Key(e.Title) == Key(r.Episode.Title))))
@@ -66,7 +66,7 @@ namespace NzbDrone.Core.Jobs
 
                 foreach (var local in shows.Where(s => s.Id != row.SeriesId && (Named(s, name) || s.TvdbId == other.TvdbId)))
                 {
-                    var localEpisodes = await _sonarr.Episodes(local.Id, Token);
+                    var localEpisodes = await _client.Episodes(local.Id, Token);
                     var agrees = parts.All(p => localEpisodes.Any(e => e.SeasonNumber == p.Season && e.EpisodeNumber == p.Number && Key(e.Title) == Key(p.Title)));
                     if (local.TvdbId <= 0 || (local.TvdbId == other.TvdbId ? !agrees : parts.Any(p => FitsIntended(p.Title, localEpisodes))))
                     {

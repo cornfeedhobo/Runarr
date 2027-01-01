@@ -33,7 +33,7 @@ namespace NzbDrone.Core.Test.JobTests
                 var response = _responses.Dequeue();
                 return new HttpResponse(request, new HttpHeader(), new CookieCollection(), response.Body, statusCode: response.Status);
             });
-            Scan = new HashedFilenameScan(new ArrQueueReader(client.Object));
+            Scan = new HashedFilenameScan(client.Object, null);
         }
 
         protected void Respond(string body, HttpStatusCode status = HttpStatusCode.OK) => _responses.Enqueue((body, status));
@@ -44,7 +44,7 @@ namespace NzbDrone.Core.Test.JobTests
                 ? new SonarrSettings { BaseUrl = "https://localhost/prefix/", ApiKey = "secret" }
                 : new RadarrSettings { BaseUrl = "https://localhost/prefix/", ApiKey = "secret" };
             var attempt = new AppEvidence();
-            await Scan.Execute(settings, attempt, null, CancellationToken.None);
+            await Scan.Execute(settings, attempt, new AppJobContext([], () => true), CancellationToken.None);
             return attempt;
         }
     }
@@ -54,11 +54,11 @@ namespace NzbDrone.Core.Test.JobTests
     {
         [TestCase(true, "includeUnknownSeriesItems")]
         [TestCase(false, "includeUnknownMovieItems")]
-        public async Task should_group_across_pages_before_requesting_previews(bool sonarr, string flag)
+        public async Task should_group_across_pages_before_listing_media(bool sonarr, string flag)
         {
-            Respond("""{"page":1,"pageSize":1,"totalRecords":2,"records":[{"id":1,"downloadId":"a&b","status":"completed","trackedDownloadState":"importBlocked"}]}""");
-            Respond("""{"page":2,"pageSize":1,"totalRecords":2,"records":[{"id":2,"downloadId":"a&b","status":"completed","trackedDownloadState":"importBlocked"}]}""");
-            Respond("""[{"path":"/private/0123456789abcdef0123456789abcdef.mkv","rejections":[{}]},{"path":"subtitle.srt"}]""");
+            Respond("""{"page":1,"pageSize":1,"totalRecords":2,"records":[{"id":1,"downloadId":"a&b","outputPath":"/data/a&b/Release","status":"completed","trackedDownloadState":"importBlocked"}]}""");
+            Respond("""{"page":2,"pageSize":1,"totalRecords":2,"records":[{"id":2,"downloadId":"a&b","outputPath":"/data/a&b/Release","status":"completed","trackedDownloadState":"importBlocked"}]}""");
+            Respond("""[{"path":"/data/a&b/Release/0123456789abcdef0123456789abcdef.mkv"},{"path":"/data/a&b/Release/subtitle.srt"}]""");
 
             var result = await Run(sonarr);
             result.Counts.Should().Be(new Counts(1, 1, 1, 0));
@@ -68,7 +68,7 @@ namespace NzbDrone.Core.Test.JobTests
                 r.RequestTimeout == TimeSpan.FromSeconds(30) && r.SuppressTrace && !r.LogHttpError && !r.AllowAutoRedirect);
             Requests[0].Url.FullUri.Should().StartWith("https://localhost/prefix/api/v3/queue?page=1&").And.Contain(flag + "=true");
             Requests[1].Url.FullUri.Should().Contain("page=2&");
-            Requests[2].Url.FullUri.Should().Be("https://localhost/prefix/api/v3/manualimport?downloadId=a%26b&filterExistingFiles=true");
+            Requests[2].Url.FullUri.Should().Be("https://localhost/prefix/api/v3/filesystem/mediafiles?path=%2Fdata%2Fa%26b");
         }
 
         [TestCase(HttpStatusCode.Unauthorized, "credentialsRejected")]
@@ -76,12 +76,12 @@ namespace NzbDrone.Core.Test.JobTests
         [TestCase(HttpStatusCode.Redirect, "invalidResponse")]
         [TestCase(HttpStatusCode.InternalServerError, "invalidResponse")]
         [TestCase(HttpStatusCode.OK, "invalidResponse")]
-        public async Task the_same_error_fails_the_queue_but_only_skips_a_preview(HttpStatusCode status, string reason)
+        public async Task the_same_error_fails_the_queue_but_only_skips_a_listing(HttpStatusCode status, string reason)
         {
             Respond("/private/secret", status);
             Assert.ThrowsAsync<ScanException>(() => Run()).Message.Should().Be(reason);
 
-            Respond("""{"page":1,"pageSize":1,"totalRecords":1,"records":[{"id":1,"downloadId":"abc","status":"completed","trackedDownloadState":"importPending"}]}""");
+            Respond("""{"page":1,"pageSize":1,"totalRecords":1,"records":[{"id":1,"downloadId":"abc","outputPath":"/dl/abc","status":"completed","trackedDownloadState":"importPending"}]}""");
             Respond("/private/secret", status);
             var attempt = await Run();
             attempt.Unchecked.Should().ContainSingle().Which.Reason.Should().Be(reason);
@@ -96,7 +96,7 @@ namespace NzbDrone.Core.Test.JobTests
         {
             var client = new Mock<IHttpClient>();
             client.Setup(c => c.ExecuteAsync(It.IsAny<HttpRequest>())).ThrowsAsync(new WebException("private-secret", status));
-            Scan = new HashedFilenameScan(new ArrQueueReader(client.Object));
+            Scan = new HashedFilenameScan(client.Object, null);
             Assert.ThrowsAsync<ScanException>(() => Run()).Message.Should().Be(reason);
         }
 
@@ -104,7 +104,7 @@ namespace NzbDrone.Core.Test.JobTests
         [TestCase(2, 3, 2, "new")]
         [TestCase(2, 2, 1, "new")]
         [TestCase(2, 2, 2, "a")]
-        public void inconsistent_page_two_discards_the_queue_without_reading_previews(int page, int total, int id, string downloadId)
+        public void inconsistent_page_two_discards_the_queue_without_listing_media(int page, int total, int id, string downloadId)
         {
             Respond("""{"page":1,"pageSize":1,"totalRecords":2,"records":[{"id":1,"downloadId":"a","status":"completed","trackedDownloadState":"importPending"}]}""");
             Respond($$"""{"page":{{page}},"pageSize":1,"totalRecords":{{total}},"records":[{"id":{{id}},"downloadId":"{{downloadId}}","status":"downloading"}]}""");

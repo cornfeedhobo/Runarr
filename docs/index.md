@@ -7,7 +7,7 @@ Runarr runs jobs against Sonarr and Radarr, on demand or on a schedule.
 
 | Job | Apps | What a run can change |
 | --- | --- | --- |
-| [Find imports with hashed filenames](find-imports-with-hashed-filenames.html) | Sonarr and Radarr | Read-only. Reports downloads whose filenames may prevent automatic import. |
+| [Find imports with hashed filenames](find-imports-with-hashed-filenames.html) | Sonarr and Radarr | Previews by default. Enabled cleanup can clear blocked imports, delete files, blocklist releases or request replacements. |
 | [Search for Missing content](search-for-missing-content.html) | Sonarr and Radarr | Starts searches that can trigger downloads. Sonarr searches whole seasons. |
 | [Remove wrong-series downloads](remove-wrong-series-downloads.html) | Sonarr | Previews by default. Once enabled, it can clear queue entries, delete downloaded files, blocklist releases or trigger replacement searches. |
 | [Remove releases in non-preferred languages](remove-releases-in-non-preferred-languages.html) | Sonarr | Choose whether to check translated titles or audio tracks. A match on your keep list protects the whole download. Enabling cleanup can delete downloads and request replacements. |

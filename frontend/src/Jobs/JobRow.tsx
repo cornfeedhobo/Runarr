@@ -13,7 +13,8 @@ import TableRow from 'Components/Table/TableRow';
 import { icons, kinds, sizes } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import { JobSettings } from './EditJobModal';
-import { matchMethod, methodLabels } from './JobHistoryTypes';
+import { progressText } from './JobHistoryRow';
+import { JobProgress, matchMethod, methodLabels } from './JobHistoryTypes';
 import styles from './Jobs.css';
 
 export interface Job extends JobSettings {
@@ -22,6 +23,7 @@ export interface Job extends JobSettings {
   targetAvailable: boolean;
   nextDueUtc?: string;
   state: string;
+  progress?: JobProgress;
 }
 
 export function isBusy(job: Job) {
@@ -96,16 +98,29 @@ export default function JobRow({
   if (job.jobType === 'removeLocalizedReleases') {
     type += ` · ${translate(methodLabels[matchMethod(job.cleanupOptions)])}`;
   }
+  const { progress } = job;
   const disabled = busy ? translate('JobLocked') : reason;
   const cells: Record<string, React.ReactNode> = {
     status: <Status status={status} />,
     name: (
-      <Link className={styles.name} title={job.name} onPress={edit}>
-        {job.name}
-      </Link>
+      <>
+        <Link className={styles.name} title={job.name} onPress={edit}>
+          {job.name}
+        </Link>
+        {progress && (
+          <small role="status">
+            {
+              job.applications.find((a) => a.id === progress.applicationId)
+                ?.name
+            }{' '}
+            · {progressText(progress)}
+          </small>
+        )}
+      </>
     ),
     type:
-      (job.jobType === 'removeWrongSeriesDownloads' ||
+      (job.jobType === 'hashedFilenames' ||
+        job.jobType === 'removeWrongSeriesDownloads' ||
         job.jobType === 'removeLocalizedReleases') &&
       !job.cleanupOptions?.confirmEnabled
         ? `${type} · ${translate('JobCleanupPreviewOnly')}`

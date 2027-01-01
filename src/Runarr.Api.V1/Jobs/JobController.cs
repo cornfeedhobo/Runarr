@@ -36,14 +36,14 @@ namespace Runarr.Api.V1.Jobs
             var jobs = _jobs.All().ToList();
             var targets = jobs.Select(j => j.JobType).Distinct().ToDictionary(type => type, _jobs.Targets);
             var latest = includeLatestAttempt ? _history.Latest(jobs.Select(j => j.Id).ToArray(), DateTime.UtcNow) : null;
-            return jobs.Select(job => JobResource.From(job, targets[job.JobType], latest?.GetValueOrDefault(job.Id)));
+            return jobs.Select(job => JobResource.From(job, targets[job.JobType], latest?.GetValueOrDefault(job.Id), _runner.Progress(job.Id)));
         }
 
         public override JobResource GetResourceById(int id)
         {
             ValidateId(id);
             var job = _jobs.Get(id);
-            return JobResource.From(job, _jobs.Targets(job.JobType), _history.Latest([id], DateTime.UtcNow).GetValueOrDefault(id));
+            return JobResource.From(job, _jobs.Targets(job.JobType), _history.Latest([id], DateTime.UtcNow).GetValueOrDefault(id), _runner.Progress(id));
         }
 
         [HttpPost]

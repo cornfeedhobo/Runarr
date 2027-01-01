@@ -26,7 +26,7 @@ namespace NzbDrone.Core.Test.JobTests
         [TestCase(@"C:\Downloads\Show", @"c:\downloads\Show\One.mkv", @"c:\downloads", false)]
         public void require_isolated_output(string output, string candidate, string root, bool safe)
         {
-            SonarrCleanupClient.Isolated("Show", output, [candidate], [root]).Should().Be(safe);
+            ArrCleanupClient.Isolated("Show", output, [candidate], [root]).Should().Be(safe);
         }
 
         [TestCase(HttpStatusCode.NoContent, "accepted")]
@@ -40,7 +40,7 @@ namespace NzbDrone.Core.Test.JobTests
             client.Setup(c => c.ExecuteAsync(It.IsAny<HttpRequest>())).ReturnsAsync((HttpRequest r) =>
                 new HttpResponse(r, new HttpHeader(), new CookieCollection(), "", statusCode: status));
             var app = new SonarrSettings { BaseUrl = "https://sonarr/prefix/", ApiKey = "secret" };
-            var service = new SonarrCleanupClient(client.Object, app);
+            var service = new ArrCleanupClient(client.Object, app);
             var options = new CleanupOptions(ConfirmEnabled: true);
             var result = await service.Remove(17, options, CancellationToken.None);
             result.Outcome.Should().Be(expected);

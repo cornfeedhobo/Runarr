@@ -17,6 +17,109 @@ namespace NzbDrone.Integration.Test.ApiTests
     [TestFixture]
     public class JobsFixture : IntegrationTest
     {
+        [TestCase("Sonarr", "ignore", "blocklistOnly", "removeFromClient=false&blocklist=true&skipRedownload=true&changeCategory=false")]
+        [TestCase("Radarr", "removeFromClient", "doNotBlocklist", "removeFromClient=true&blocklist=false&skipRedownload=true&changeCategory=false")]
+        [TestCase("Radarr", "changeCategory", "blocklistAndSearch", "removeFromClient=false&blocklist=true&skipRedownload=false&changeCategory=true")]
+        public async Task hash_scan_lists_once_and_rechecks_only_blocked_matches(string provider, string removalMethod, string blocklistMethod, string flags)
+        {
+            await using var server = WebApplication.CreateBuilder().Build();
+            server.Urls.Add("http://127.0.0.1:0");
+            var listings = new ConcurrentQueue<string>();
+            var previews = new ConcurrentQueue<string>();
+            var writes = new ConcurrentQueue<string>();
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            server.MapGet("/api/v3/system/status", () => new { version = "9.1.0" });
+            server.MapGet("/api/v3/rootfolder", () => new[] { new { path = "/library" } });
+            server.MapGet("/api/v3/queue", () =>
+            {
+                var records = Enumerable.Range(1, 6).Where(id => id != 1 || writes.IsEmpty).Select(id => new
+                {
+                    id, title = $"Release{id}", outputPath = $"/downloads/Release{id}", size = 1234, downloadClient = "Downloader",
+                    downloadId = $"transfer{id}", downloadClientHasPostImportCategory = true, status = "completed",
+                    trackedDownloadState = id == 2 ? "importPending" : "importBlocked",
+                    seriesId = provider == "Sonarr" ? id : (int?)null, movieId = provider == "Radarr" ? id : (int?)null
+                }).ToArray();
+                return new { page = 1, pageSize = 100, totalRecords = records.Length, records };
+            });
+            server.MapGet("/api/v3/filesystem/mediafiles", async (string path) =>
+            {
+                listings.Enqueue(path);
+                started.TrySetResult();
+                await release.Task;
+                return Enumerable.Range(1, 6).Select(id => new
+                {
+                    path = $"/downloads/Release{id}/{(id <= 4 ? new string('a', 32) : "Readable")}.mkv.strm"
+                });
+            });
+            server.MapGet("/api/v3/manualimport", (string downloadId, bool filterExistingFiles) =>
+            {
+                previews.Enqueue(downloadId);
+                var id = downloadId.Last();
+                var file = id is '1' or '2' or '4' || (id == '3' && filterExistingFiles) ? new string('a', 32) : "Readable";
+                var size = id == '4' && !filterExistingFiles ? 1235 : 1234;
+                return new[] { new { downloadId, path = $"/downloads/Release{id}/{file}.mkv.strm", size } };
+            });
+            server.MapDelete("/api/v3/queue/{id}", (HttpRequest request) =>
+            {
+                writes.Enqueue(request.Path + request.QueryString);
+                return Results.NoContent();
+            });
+            await server.StartAsync();
+            using var client = new HttpClient { BaseAddress = new Uri(RootUrl + "api/v1/") };
+            client.DefaultRequestHeaders.Add("X-Api-Key", ApiKey);
+            var saved = await client.PostAsJsonAsync("applications", new
+            {
+                name = provider + " hash scan", implementation = provider, configContract = provider + "Settings",
+                fields = new[] { new { name = "baseUrl", value = server.Urls.Single() }, new { name = "apiKey", value = "dummy" } }
+            });
+            saved.EnsureSuccessStatusCode();
+            var appId = (int)(await saved.Content.ReadFromJsonAsync<JsonNode>())["id"];
+            var body = new { name = "Hashes", jobType = "hashedFilenames", applicationIds = new[] { appId } };
+            var created = await client.PostAsJsonAsync("jobs", body);
+            created.EnsureSuccessStatusCode();
+            var jobId = (int)(await created.Content.ReadFromJsonAsync<JsonNode>())["id"];
+            var path = $"jobs/{jobId}";
+            (await client.PostAsync(path + "/run", null)).EnsureSuccessStatusCode();
+            try
+            {
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                var jobs = await client.GetFromJsonAsync<JsonArray>("jobs?includeLatestAttempt=false");
+                var progress = jobs.Single(j => (int)j["id"] == jobId)["progress"];
+                progress["stage"].ToString().Should().Be("files");
+                ((int)progress["total"]).Should().Be(6);
+                var page = await client.GetFromJsonAsync<JsonNode>($"jobs/history?jobId={jobId}");
+                var detail = await client.GetFromJsonAsync<JsonNode>($"jobs/history/{page["records"][0]["id"]}");
+                detail["progress"].ToJsonString().Should().Be(progress.ToJsonString());
+                listings.Should().Equal("/downloads");
+            }
+            finally
+            {
+                release.TrySetResult();
+            }
+
+            var preview = await WaitForResult(client, path);
+            preview["progress"].Should().BeNull();
+            ((int)preview["latestAttempt"]["counts"]["flagged"]).Should().Be(4);
+            listings.Should().Equal("/downloads");
+            previews.Should().BeEmpty();
+            writes.Should().BeEmpty();
+            var options = new { removalMethod, blocklistMethod, confirmEnabled = true };
+            (await client.PutAsJsonAsync(path, new { body.name, body.jobType, body.applicationIds, cleanupOptions = options })).EnsureSuccessStatusCode();
+            (await client.PostAsync(path + "/run", null)).EnsureSuccessStatusCode();
+            var result = await WaitForResult(client, path);
+            var unverified = removalMethod == "removeFromClient";
+            result["state"].ToString().Should().Be(unverified ? "partial" : "succeeded");
+            var report = result["latestAttempt"]["cleanup"];
+            report["items"].AsArray().Select(item => (string)item["reason"]).Should().Equal(
+                unverified ? "unconfirmed" : "hashedRemoved", "importPending", "changed", "changed");
+            listings.Should().Equal("/downloads", "/downloads");
+            previews.Should().Equal("transfer1", "transfer1", "transfer3", "transfer3", "transfer4", "transfer4");
+            writes.Should().Equal("/api/v3/queue/1?" + flags);
+            (await client.DeleteAsync(path)).EnsureSuccessStatusCode();
+            (await client.DeleteAsync($"applications/{appId}")).EnsureSuccessStatusCode();
+        }
+
         [Test]
         public async Task localized_language_selection_is_explicit_and_round_trips()
         {
@@ -365,8 +468,8 @@ namespace NzbDrone.Integration.Test.ApiTests
                 await context.Response.WriteAsync(request.Path.Value switch
                 {
                     "/api/v3/system/status" => """{"version":"9.1.0"}""",
-                    "/api/v3/queue" => """{"page":1,"pageSize":100,"totalRecords":1,"records":[{"id":42,"title":"Example","downloadId":"abc","status":"completed","trackedDownloadState":"importPending"}]}""",
-                    "/api/v3/manualimport" => """[{"path":"/private/0123456789abcdef0123456789abcdef.mkv"}]""",
+                    "/api/v3/queue" => """{"page":1,"pageSize":100,"totalRecords":1,"records":[{"id":42,"title":"Example","downloadId":"abc","outputPath":"/private/Example","status":"completed","trackedDownloadState":"importPending"}]}""",
+                    "/api/v3/filesystem/mediafiles" => """[{"path":"/private/Example/0123456789abcdef0123456789abcdef.mkv.strm"}]""",
                     _ => throw new InvalidOperationException()
                 });
             });
@@ -442,7 +545,7 @@ namespace NzbDrone.Integration.Test.ApiTests
             result.ToJsonString().Should().NotContain("test-secret").And.NotContain("/private/");
             requests.Should().HaveCount(2);
             requests.First().Should().StartWith("GET /api/v3/queue?").And.Contain(flag + "=true");
-            requests.Last().Should().Be("GET /api/v3/manualimport?downloadId=abc&filterExistingFiles=true");
+            requests.Last().Should().Be("GET /api/v3/filesystem/mediafiles?path=%2Fprivate");
 
             reject = true;
             (await client.PostAsync(path + "/run", null)).EnsureSuccessStatusCode();
@@ -506,10 +609,10 @@ namespace NzbDrone.Integration.Test.ApiTests
                 return Results.Ok(new
                 {
                     page = 1, pageSize = 100, totalRecords = 1,
-                    records = new[] { new { id = 1, title = provider, downloadId = "same", status = "completed", trackedDownloadState = "importBlocked" } }
+                    records = new[] { new { id = 1, title = provider, downloadId = "same", outputPath = "/private/Show", status = "completed", trackedDownloadState = "importBlocked" } }
                 });
             });
-            app.MapGet("/{provider}/api/v3/manualimport", () => Results.Ok(new[] { new { path = "/private/0123456789abcdef0123456789abcdef.mkv" } }));
+            app.MapGet("/{provider}/api/v3/filesystem/mediafiles", () => Results.Ok(new[] { new { path = "/private/Show/0123456789abcdef0123456789abcdef.mkv" } }));
             await app.StartAsync();
 
             using var client = new HttpClient { BaseAddress = new Uri(RootUrl + "api/v1/") };

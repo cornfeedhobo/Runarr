@@ -103,7 +103,17 @@ interface CleanupItem extends Download {
   downloader: string;
 }
 
+export interface JobProgress {
+  applicationId: number;
+  stage: 'queue' | 'files' | 'cleanup';
+  completed: number;
+  total: number;
+  flagged: number;
+  unchecked: number;
+}
+
 export interface HistoryDetail extends HistoryRow {
+  progress?: JobProgress;
   serverTime: string;
   cleanup?: {
     options?: CleanupOptions;

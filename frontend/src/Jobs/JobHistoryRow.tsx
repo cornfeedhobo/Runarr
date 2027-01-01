@@ -7,7 +7,7 @@ import Column from 'Components/Table/Column';
 import TableRow from 'Components/Table/TableRow';
 import { icons, kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
-import { HistoryRow } from './JobHistoryTypes';
+import { HistoryRow, JobProgress } from './JobHistoryTypes';
 import styles from './JobHistory.css';
 
 const states = {
@@ -18,6 +18,14 @@ const states = {
   failed: ['Failed', icons.FATAL, kinds.DANGER],
   interrupted: ['JobInterrupted', icons.BLOCKLIST, kinds.WARNING],
 } as const;
+
+export function progressText(progress: JobProgress) {
+  if (progress.stage === 'queue') return translate('JobReadingQueue');
+  return translate(
+    progress.stage === 'files' ? 'JobMediaFilesProgress' : 'JobCleanupProgress',
+    { ...progress }
+  );
+}
 
 export function recordedName(name?: string, id?: number, missing?: boolean) {
   const label = name || translate('JobUnknown') + (id ? ` #${id}` : '');

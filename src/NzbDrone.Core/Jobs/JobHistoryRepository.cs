@@ -34,6 +34,7 @@ namespace NzbDrone.Core.Jobs
     public class JobHistoryDetail : JobHistoryRow
     {
         public DateTime ServerTime { get; set; }
+        public JobProgress Progress { get; set; }
         [JsonIgnore]
         public AppEvidence Evidence { get; set; }
         public CleanupEvidence Cleanup => Evidence?.Cleanup;

@@ -64,7 +64,7 @@ namespace NzbDrone.Core.Jobs
                 var row = members[0];
                 if (AudioOnly)
                 {
-                    if (item.Localized?.Match != "audioCandidate" || !SonarrCleanupClient.CoversEpisodes(members, files))
+                    if (item.Localized?.Match != "audioCandidate" || !ArrCleanupClient.CoversEpisodes(members, files))
                     {
                         return item with { Reason = "incompleteOwnership" };
                     }
@@ -76,7 +76,7 @@ namespace NzbDrone.Core.Jobs
                 }
 
                 var show = shows.Single(s => s.Id == row.SeriesId);
-                var episodes = (await _sonarr.Episodes(show.Id, Token)).ToDictionary(e => e.Id);
+                var episodes = (await _client.Episodes(show.Id, Token)).ToDictionary(e => e.Id);
                 if (members.Any(r => !episodes.TryGetValue(r.EpisodeId, out var episode) || episode.SeasonNumber != r.SeasonNumber ||
                     episode.EpisodeNumber != r.Episode.EpisodeNumber))
                 {
@@ -122,7 +122,7 @@ namespace NzbDrone.Core.Jobs
                     languages = [decision.LanguageId.Value];
                 }
 
-                var preference = await _sonarr.Preference(show, languages, Token);
+                var preference = await _client.Preference(show, languages, Token);
                 decision = decision with
                 {
                     Match = AudioOnly ? "audioChecked" : decision.Match,
@@ -141,7 +141,7 @@ namespace NzbDrone.Core.Jobs
                     return item with { Reason = "protectedLanguage" };
                 }
 
-                var blocklist = await _sonarr.CheckBlocklist(members, Options.BlocklistMethod, Token);
+                var blocklist = await _client.CheckBlocklist(members, Options.BlocklistMethod, Token);
                 return item with
                 {
                     Reason = blocklist.Reason ?? "changed",

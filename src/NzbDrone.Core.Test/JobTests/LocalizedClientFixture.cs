@@ -20,7 +20,7 @@ namespace NzbDrone.Core.Test.JobTests
             s.Rows.Add(row with { Id = 2, EpisodeId = 2, Episode = second });
             var http = new Mock<IHttpClient>(MockBehavior.Strict);
             http.Setup(c => c.ExecuteAsync(It.IsAny<HttpRequest>())).ReturnsAsync((HttpRequest r) => s.Respond(r));
-            var client = new SonarrCleanupClient(http.Object, s.Settings);
+            var client = new ArrCleanupClient(http.Object, s.Settings);
             Task<PreviewFile[]> Read() => client.Preview(row.DownloadId, CancellationToken.None);
             var a = s.Candidate("/a.mkv");
             var b = s.Candidate("/b.mkv", 1);
@@ -28,7 +28,7 @@ namespace NzbDrone.Core.Test.JobTests
             var files = await Read();
             files.Should().Equal(await Read());
             var rows = s.Rows.ToArray();
-            SonarrCleanupClient.CoversEpisodes(rows, files).Should().BeTrue();
+            ArrCleanupClient.CoversEpisodes(rows, files).Should().BeTrue();
             foreach (var candidates in new object[][]
             {
                 [], [a], [a, b, a], [a, s.Candidate("/a.mkv", 1)], [a, s.Candidate("/b.mkv")],
@@ -39,7 +39,7 @@ namespace NzbDrone.Core.Test.JobTests
             })
             {
                 s.Candidates = candidates;
-                SonarrCleanupClient.CoversEpisodes(rows, await Read()).Should().BeFalse();
+                ArrCleanupClient.CoversEpisodes(rows, await Read()).Should().BeFalse();
             }
 
             foreach (var changed in new[]
@@ -48,7 +48,7 @@ namespace NzbDrone.Core.Test.JobTests
                 files[1] with { SeriesId = 3 }, files[1] with { SeasonNumber = 3 }, files[1] with { EpisodeId = 4 }
             })
             {
-                SonarrCleanupClient.CoversEpisodes(rows, [files[0], changed]).Should().BeFalse();
+                ArrCleanupClient.CoversEpisodes(rows, [files[0], changed]).Should().BeFalse();
             }
 
             s.Candidates = [new { path = "/b.mkv", size = 1, downloadId = "other" }];

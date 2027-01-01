@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using Dapper;
+using NzbDrone.Core.Applications;
 using NzbDrone.Core.Applications.Sonarr;
 using NzbDrone.Core.Datastore;
 
@@ -23,13 +24,14 @@ namespace NzbDrone.Core.Jobs
         private static string Canonical(string url) => new Uri(url).AbsoluteUri.TrimEnd('/');
         private static string Key(string client, string id) => Digest($"{client.Length}:{client}{id.Length}:{id}");
 
-        public static PendingCleanup Create(SonarrSettings app, string client, string download, int appId, int runId, string method)
+        public static PendingCleanup Create(IApplicationSettings app, string client, string download, int appId, int runId, string method)
         {
-            var bound = client == app.NzbDavClientName;
+            var sonarr = app as SonarrSettings;
+            var bound = sonarr != null && client == sonarr.NzbDavClientName;
             var id = download.ToUpperInvariant();
             return new PendingCleanup
             {
-                TransferKey = Key(bound ? Canonical(app.NzbDavBaseUrl) : client.Trim().ToUpperInvariant(), id),
+                TransferKey = Key(bound ? Canonical(sonarr.NzbDavBaseUrl) : client.Trim().ToUpperInvariant(), id),
                 DownloadId = id,
                 SonarrKey = Digest(Canonical(app.BaseUrl)),
                 ApplicationId = appId,
@@ -42,8 +44,8 @@ namespace NzbDrone.Core.Jobs
 
         public bool NeedsVerifier => VerifierBound && RemovalMethod == "removeFromClient";
 
-        public bool CanVerify(SonarrSettings app) => SonarrKey == Digest(Canonical(app.BaseUrl)) &&
-            (!NeedsVerifier || (!string.IsNullOrWhiteSpace(app.NzbDavBaseUrl) && TransferKey == Key(Canonical(app.NzbDavBaseUrl), DownloadId)));
+        public bool CanVerify(IApplicationSettings app) => SonarrKey == Digest(Canonical(app.BaseUrl)) &&
+            (!NeedsVerifier || (app is SonarrSettings sonarr && !string.IsNullOrWhiteSpace(sonarr.NzbDavBaseUrl) && TransferKey == Key(Canonical(sonarr.NzbDavBaseUrl), DownloadId)));
     }
 
     public class PendingCleanupRepository(IMainDatabase database)

@@ -96,7 +96,9 @@ export default function EditJobModal({
   const localized = jobType === 'removeLocalizedReleases';
   const defaults = localized ? defaultLocalized : defaultCleanup;
   const cleanupOptions =
-    localized || jobType === 'removeWrongSeriesDownloads'
+    localized ||
+    jobType === 'removeWrongSeriesDownloads' ||
+    jobType === 'hashedFilenames'
       ? job.cleanupOptions ?? defaults
       : undefined;
   const changeCleanup = useCallback(
@@ -137,6 +139,8 @@ export default function EditJobModal({
       matchMethod(original) !== matchMethod(cleanupOptions) ||
       !sameIds(original[languageField], languages));
   const missingRoot = audio && !type?.hasRootFolders;
+  const confirmationDisabled =
+    changed || (missingRoot && !cleanupOptions?.confirmEnabled);
   const previewOnly =
     !changed &&
     !cleanupOptions?.confirmEnabled &&
@@ -298,13 +302,15 @@ export default function EditJobModal({
                 {search && <p>{translate('JobSearchScopeHelp')}</p>}
                 {cleanupOptions && (
                   <>
-                    <p>
-                      {translate(
-                        cleanupOptions.confirmEnabled
-                          ? 'JobCleanupEnabledHelp'
-                          : 'JobCleanupPreviewHelp'
-                      )}
-                    </p>
+                    {!confirmationDisabled && (
+                      <p>
+                        {translate(
+                          cleanupOptions.confirmEnabled
+                            ? 'JobCleanupEnabledHelp'
+                            : 'JobCleanupPreviewHelp'
+                        )}
+                      </p>
+                    )}
                     {cleanupOptions.removalMethod === 'changeCategory' && (
                       <p>{translate('JobCleanupCategoryHelp')}</p>
                     )}
@@ -470,15 +476,15 @@ export default function EditJobModal({
                   </label>
                   <CheckInput
                     name="confirmEnabled"
-                    isDisabled={
-                      changed || (missingRoot && !cleanupOptions.confirmEnabled)
-                    }
+                    isDisabled={confirmationDisabled}
                     value={cleanupOptions.confirmEnabled}
                     helpText={translate('JobConfirmEnabled')}
                     onChange={changeCleanup}
                   />
-                  {changed && (
-                    <p role="status">{translate('JobLanguagePreview')}</p>
+                  {changed && !missingRoot && (
+                    <small role="status">
+                      {translate('JobLanguagePreview')}
+                    </small>
                   )}
                   {missingRoot && <p>{translate('JobMissingRootPreview')}</p>}
                 </>
