@@ -119,7 +119,9 @@ namespace NzbDrone.Core.Jobs
             return ArrCleanupClient.Isolated(row.Title, row.OutputPath, files.Select(f => f.Path), paths.Concat(others));
         }
 
-        protected async Task<CleanupItem> Apply(CleanupItem item, BlockedRow[] members,
+        protected async Task<CleanupItem> Apply(
+            CleanupItem item,
+            BlockedRow[] members,
             Func<Task<(CleanupItem Stop, PreviewFile[] Files, string[] Paths)>> revalidate)
         {
             var row = members[0];

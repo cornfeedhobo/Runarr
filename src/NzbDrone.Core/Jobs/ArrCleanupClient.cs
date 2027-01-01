@@ -129,8 +129,22 @@ namespace NzbDrone.Core.Jobs
         public async Task<List<BlockedRow>> Queue(CancellationToken token, bool includeEpisode = true)
         {
             var rows = await Pages<QueueRow>(app, false, includeEpisode, r => r?.Id > 0 && !string.IsNullOrWhiteSpace(r.Status) ? r.Id : null, token);
-            return rows.Select(r => new BlockedRow(r.Id, r.DownloadClient, r.DownloadId, r.Title, r.OutputPath, r.Size, r.SeriesId ?? 0, r.EpisodeId ?? 0,
-                r.SeasonNumber, r.Status, r.TrackedDownloadState, r.Episode, r.Category, r.DownloadClientHasPostImportCategory, r.MovieId)).ToList();
+            return rows.Select(r => new BlockedRow(
+                r.Id,
+                r.DownloadClient,
+                r.DownloadId,
+                r.Title,
+                r.OutputPath,
+                r.Size,
+                r.SeriesId ?? 0,
+                r.EpisodeId ?? 0,
+                r.SeasonNumber,
+                r.Status,
+                r.TrackedDownloadState,
+                r.Episode,
+                r.Category,
+                r.DownloadClientHasPostImportCategory,
+                r.MovieId)).ToList();
         }
 
         public async Task<(CleanupSeries[] Shows, string[] Paths)> Library(CancellationToken token, bool localized = false, bool audioOnly = false)

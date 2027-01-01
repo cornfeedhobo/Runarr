@@ -28,8 +28,8 @@ namespace NzbDrone.Core.Jobs
         private readonly IEventAggregator _events;
         private readonly Logger _logger;
         private readonly CancellationTokenSource _stop = new();
-        private volatile bool _ready;
         private readonly ConcurrentDictionary<int, JobProgress> _progress = new();
+        private volatile bool _ready;
 
         public JobProgress Progress(int id) => _progress.GetValueOrDefault(id);
 
