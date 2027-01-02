@@ -16,7 +16,7 @@ Migration 046 creates Jobs. Migration 047 converts each existing ApplicationId t
 | LatestAttempt | Nullable text | Typed IEmbeddedDocument serialized by the existing converter. Null only for NeverRun |
 | Revision | Required 64-bit integer | Starts at zero and increments on each successful write. Internal concurrency check |
 
-The selected type determines the supported providers. **Find imports with hashed filenames** supports Sonarr and Radarr. Many jobs can reference the same application. Resolve by ID, never by name or URL. Validate the saved implementation and settings type on write and before execution. Do not cascade application deletion. If the referenced ID disappears, retain the job and its report, show the missing ID and continue on remaining targets. Refuse starts if all are missing. Reassignment restores availability. Keep the last attempt's original target visible after edits.
+The selected type determines the supported providers. **Queue - remove downloads with hash filenames** supports Sonarr and Radarr. Many jobs can reference the same application. Resolve by ID, never by name or URL. Validate the saved implementation and settings type on write and before execution. Do not cascade application deletion. If the referenced ID disappears, retain the job and its report, show the missing ID and continue on remaining targets. Refuse starts if all are missing. Reassignment restores availability. Keep the last attempt's original target visible after edits.
 
 ## Latest attempt
 

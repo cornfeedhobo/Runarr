@@ -8,7 +8,7 @@ using NzbDrone.Core.Jobs;
 namespace NzbDrone.Core.Test.JobTests
 {
     [TestFixture]
-    public class HashedFilenameScanFixture : ScanTest
+    public class QueueRemoveDownloadsWithHashFilenamesFixture : HashFilenameJobTest
     {
         [TestCase(true)]
         [TestCase(false)]
@@ -115,18 +115,18 @@ namespace NzbDrone.Core.Test.JobTests
         public void checks_the_entire_stem(int length, bool matches)
         {
             var hash = new string('A', length);
-            HashedFilenameScan.IsHashName(hash + ".mkv").Should().Be(matches);
-            HashedFilenameScan.IsHashName(hash + ".1080p.mkv.strm").Should().Be(matches);
-            HashedFilenameScan.IsHashName(hash).Should().Be(matches);
-            HashedFilenameScan.IsHashName("Title." + hash + ".mkv.strm").Should().BeFalse();
-            HashedFilenameScan.IsHashName(hash[1..] + "g.mp4").Should().BeFalse();
+            QueueRemoveDownloadsWithHashFilenames.IsHashName(hash + ".mkv").Should().Be(matches);
+            QueueRemoveDownloadsWithHashFilenames.IsHashName(hash + ".1080p.mkv.strm").Should().Be(matches);
+            QueueRemoveDownloadsWithHashFilenames.IsHashName(hash).Should().Be(matches);
+            QueueRemoveDownloadsWithHashFilenames.IsHashName("Title." + hash + ".mkv.strm").Should().BeFalse();
+            QueueRemoveDownloadsWithHashFilenames.IsHashName(hash[1..] + "g.mp4").Should().BeFalse();
         }
 
         [TestCase(@"C:\downloads\Readable.mkv", "Readable.mkv")]
         [TestCase("/0123456789abcdef0123456789abcdef/Show.S01E01.mkv", "Show.S01E01.mkv")]
         public void ignores_directories(string path, string name)
         {
-            HashedFilenameScan.Leaf(path).Should().Be(name);
+            QueueRemoveDownloadsWithHashFilenames.Leaf(path).Should().Be(name);
         }
     }
 }

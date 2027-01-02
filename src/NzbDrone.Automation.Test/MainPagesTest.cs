@@ -19,7 +19,7 @@ namespace NzbDrone.Automation.Test
     [TestFixture]
     public class MainPagesTest : AutomationTest
     {
-        private const string ScanName = "Find imports with hashed filenames";
+        private const string HashFilenameJobName = "Queue - remove downloads with hash filenames";
         private const string NoMatches = "No downloads matched the filename rule.";
 
         private PageBase _page;
@@ -42,7 +42,7 @@ namespace NzbDrone.Automation.Test
             _page.Find(By.TagName("h1")).Text.Should().Be("Jobs");
             _page.Find(By.LinkText("Settings → Apps")).GetDomProperty("href").Should().EndWith("/settings/applications");
             Click("Add Job");
-            _page.Find(By.Name("name")).GetDomProperty("value").Should().Be(ScanName);
+            _page.Find(By.Name("name")).GetDomProperty("value").Should().Be(HashFilenameJobName);
             _page.Find(By.CssSelector("#editJob a")).GetDomProperty("href").Should().EndWith("/settings/applications");
             _page.Find(By.CssSelector("button[form='editJob']")).Enabled.Should().BeFalse();
             Click("Cancel");
@@ -302,7 +302,7 @@ namespace NzbDrone.Automation.Test
             {
                 Click("Add Job");
                 var type = new SelectElement(_page.Find(By.Name("jobType")));
-                type.SelectedOption.Text.Should().Be(ScanName);
+                type.SelectedOption.Text.Should().Be(HashFilenameJobName);
                 type.SelectByValue("searchMissing");
                 new SelectElement(_page.Find(By.Name("searchScope"))).SelectedOption.Text.Should().Be("One per provider");
                 _page.Find(By.Name("concurrentSearches")).Selected.Should().BeFalse();
@@ -588,7 +588,7 @@ namespace NzbDrone.Automation.Test
                 _page.Find(By.XPath("//*[text()='No jobs yet.']"));
                 Click("Add Job");
                 var selector = _page.Find(By.Name("jobType"));
-                new SelectElement(selector).SelectedOption.Text.Should().Be(ScanName);
+                new SelectElement(selector).SelectedOption.Text.Should().Be(HashFilenameJobName);
                 var editor = _page.Find(By.CssSelector("[role='dialog']"));
                 var preview = _page.Find(By.CssSelector("#editJob aside"));
                 preview.Text.Should().Contain("32, 40 or 64 hex digits").And.Contain("Sonarr").And.Contain("Radarr");
@@ -613,13 +613,14 @@ namespace NzbDrone.Automation.Test
                 _page.Find(By.CssSelector("tbody tr")).Size.Height.Should().BeInRange(34, 42);
                 _page.Find(By.CssSelector("tr [aria-label='Ready']"));
                 Click("Edit Job");
-                _page.Find(By.CssSelector("#editJob aside h3")).Text.Should().Be(ScanName);
+                _page.Find(By.CssSelector("#editJob aside h3")).Text.Should().Be(HashFilenameJobName);
                 driver.FindElements(By.CssSelector("#editJob input:checked")).Count.Should().Be(2);
+                _page.Find(By.Name("name")).SendKeys(Keys.Control + "a" + Keys.Null + "Review stalled downloads");
                 _page.Find(By.Name("intervalMinutes")).SendKeys(Keys.Control + "a" + Keys.Null + Keys.Backspace);
                 Click("Save");
                 WaitForFirstRow("Manual only");
                 Click("Run Now");
-                CheckReport(NoMatches, 2);
+                CheckReport(NoMatches, 2, "Review stalled downloads", HashFilenameJobName);
                 mode = "partial";
                 Click("Run Now");
                 CheckReport("No media files matched the queue output path.", 4);

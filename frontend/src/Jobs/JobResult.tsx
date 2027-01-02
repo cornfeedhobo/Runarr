@@ -30,7 +30,7 @@ function RequestFailure({ failure }: { failure: CleanupFailure }) {
   );
 }
 
-function ScanResult({ run }: { run: HistoryDetail }) {
+function HashFilenameResult({ run }: { run: HistoryDetail }) {
   return (
     <div>
       {run.state === 'interrupted' && (
@@ -46,7 +46,7 @@ function ScanResult({ run }: { run: HistoryDetail }) {
         run.counts?.flagged === 0 && <p>{translate('JobNoMatches')}</p>}
       {!!run.findings?.length && (
         <>
-          <strong>{translate('JobHashedFilenameMatches')}</strong>
+          <strong>{translate('JobHashFilenameMatches')}</strong>
           {run.findings.map((item) => (
             <details key={item.reference} open={true}>
               <summary>
@@ -84,7 +84,7 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
     return <p role="status">{progressText(run.progress)}</p>;
   }
 
-  const hashed = run.jobType === 'hashedFilenames';
+  const hashFilenames = run.jobType === 'hashedFilenames';
   const localized = run.jobType === 'removeLocalizedReleases';
   if (
     run.cleanup ||
@@ -122,7 +122,7 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
     );
     return (
       <div>
-        {hashed && <ScanResult run={run} />}
+        {hashFilenames && <HashFilenameResult run={run} />}
         {failure && (
           <p>
             <strong>
@@ -137,7 +137,7 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
         )}
         {missingCause && <p>{translate('JobCleanupMissingCause')}</p>}
         <p>
-          {!hashed &&
+          {!hashFilenames &&
             (unknownTotal
               ? translate('JobCleanupUnknownTotal')
               : translate('JobCleanupEvaluated', {
@@ -191,7 +191,7 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
           <p>
             {!options.confirmEnabled && (
               <strong>
-                {hashed || localized || counts.evaluated === 0
+                {hashFilenames || localized || counts.evaluated === 0
                   ? translate('JobCleanupPreviewOnly')
                   : translate('JobCleanupPreviewCount', {
                       count: items.filter((item) => item.reason === 'preview')
@@ -223,7 +223,7 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
             )}
           </p>
         )}
-        {!hashed && reason && !failure && <p>{explanation(reason)}</p>}
+        {!hashFilenames && reason && !failure && <p>{explanation(reason)}</p>}
         {items.map((item, index) => (
           <details key={index}>
             <summary>
@@ -329,10 +329,13 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
               </p>
             )}
             <p>
-              {translate(hashed ? 'JobCleanupAppSides' : 'JobCleanupSides', {
-                sonarr: cleanupLabel(item.sonarr),
-                downloader: cleanupLabel(item.downloader),
-              })}
+              {translate(
+                hashFilenames ? 'JobCleanupAppSides' : 'JobCleanupSides',
+                {
+                  sonarr: cleanupLabel(item.sonarr),
+                  downloader: cleanupLabel(item.downloader),
+                }
+              )}
             </p>
           </details>
         ))}
@@ -372,5 +375,5 @@ export default function JobResult({ run }: { run: HistoryDetail }) {
     );
   }
 
-  return <ScanResult run={run} />;
+  return <HashFilenameResult run={run} />;
 }

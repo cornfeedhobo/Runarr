@@ -10,7 +10,7 @@ namespace NzbDrone.Core.Jobs
 {
     public class LatestAttempt : ApplicationResult
     {
-        public string JobType { get; set; } = HashedFilenameScan.TypeId;
+        public string JobType { get; set; } = QueueRemoveDownloadsWithHashFilenames.TypeId;
         public List<ApplicationResult> Results { get; set; }
         public string Trigger { get; set; }
         public DateTime? StartedAt { get; set; }

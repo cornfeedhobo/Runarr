@@ -41,7 +41,7 @@ namespace NzbDrone.Core.Jobs
 
         public static ReleasePart[] Members(BlockedRow[] rows, PreviewFile[] files)
         {
-            var parts = files.Select(f => Parse(HashedFilenameScan.Leaf(f.Path))).ToArray();
+            var parts = files.Select(f => Parse(QueueRemoveDownloadsWithHashFilenames.Leaf(f.Path))).ToArray();
             if (parts.Length != rows.Length || parts.Any(p => p == null) ||
                 parts.DistinctBy(p => (p.Season, p.Number)).Count() != rows.Length ||
                 rows.Any(r => !parts.Any(p => p.Season == r.SeasonNumber && p.Number == r.Episode.EpisodeNumber)) ||

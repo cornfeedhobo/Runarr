@@ -20,7 +20,7 @@ namespace NzbDrone.Integration.Test.ApiTests
         [TestCase("Sonarr", "ignore", "blocklistOnly", "removeFromClient=false&blocklist=true&skipRedownload=true&changeCategory=false")]
         [TestCase("Radarr", "removeFromClient", "doNotBlocklist", "removeFromClient=true&blocklist=false&skipRedownload=true&changeCategory=false")]
         [TestCase("Radarr", "changeCategory", "blocklistAndSearch", "removeFromClient=false&blocklist=true&skipRedownload=false&changeCategory=true")]
-        public async Task hash_scan_lists_once_and_rechecks_only_blocked_matches(string provider, string removalMethod, string blocklistMethod, string flags)
+        public async Task hash_filename_cleanup_lists_once_and_rechecks_only_blocked_matches(string provider, string removalMethod, string blocklistMethod, string flags)
         {
             await using var server = WebApplication.CreateBuilder().Build();
             server.Urls.Add("http://127.0.0.1:0");
@@ -70,7 +70,7 @@ namespace NzbDrone.Integration.Test.ApiTests
             client.DefaultRequestHeaders.Add("X-Api-Key", ApiKey);
             var saved = await client.PostAsJsonAsync("applications", new
             {
-                name = provider + " hash scan", implementation = provider, configContract = provider + "Settings",
+                name = provider + " hash filename cleanup", implementation = provider, configContract = provider + "Settings",
                 fields = new[] { new { name = "baseUrl", value = server.Urls.Single() }, new { name = "apiKey", value = "dummy" } }
             });
             saved.EnsureSuccessStatusCode();
@@ -619,6 +619,8 @@ namespace NzbDrone.Integration.Test.ApiTests
             client.DefaultRequestHeaders.Add("X-Api-Key", ApiKey);
             var types = await client.GetFromJsonAsync<JsonArray>("jobs/types");
             var type = types.Single(t => (string)t["id"] == "hashedFilenames");
+            type["nameKey"].ToString().Should().Be("JobQueueRemoveDownloadsWithHashFilenames");
+            type["descriptionKey"].ToString().Should().Be("JobQueueRemoveDownloadsWithHashFilenamesHelp");
             type["implementations"].AsArray().Select(n => (string)n).Should().Contain("Sonarr").And.Contain("Radarr");
 
             async Task<int> Connect(string provider)

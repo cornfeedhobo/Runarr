@@ -12,7 +12,7 @@
 
 ### User Story 1 - Find downloads with only hash-like filenames (Priority: P1)
 
-As an operator, I want to run **Find imports with hashed filenames** from Jobs and see which completed downloads may need help importing, without changing the queue or files.
+As an operator, I want to run **Queue - remove downloads with hash filenames** from Jobs and see which completed downloads may need help importing, without changing the queue or files.
 
 **Why this priority**: One readable filename can change the diagnosis. I need a finding for the whole download, with enough evidence to check it myself.
 
@@ -90,7 +90,7 @@ As an operator, I want to see what the job could inspect so I can trust a result
 - **FR-010**: Runarr MUST allow at most one pending or running attempt per job. It MUST reject competing manual starts with a busy message, skip competing scheduled starts and block edits and deletion until the attempt ends.
 - **FR-011**: Jobs MUST show the latest attempt's targets, manual or scheduled trigger, start and finish times when known, and state (waiting, running, succeeded, partial, failed or interrupted). Jobs with no attempts MUST show “Never run”. Job settings and the latest result MUST survive restarts. Unfinished attempts MUST become interrupted without replay.
 - **FR-012**: Removing a connection MUST leave other targets usable. When all targets are missing, Run Now MUST be disabled and scheduled slots skipped. Deleting an idle job MUST remove only that job, its schedule and its result.
-- **FR-013** — The create and edit forms MUST populate the job type dropdown from registered handlers. Only **Find imports with hashed filenames** exists today. The type determines the compatible applications. The app picker MUST support multiple selections including several instances of one provider. Selecting all saves the current IDs. Adding an app later never opts it in automatically.
+- **FR-013** — The create and edit forms MUST populate the job type dropdown from registered handlers. Only **Queue - remove downloads with hash filenames** exists today. The type determines the compatible applications. The app picker MUST support multiple selections including several instances of one provider. Selecting all saves the current IDs. Adding an app later never opts it in automatically.
 - **FR-014** — Each attempt MUST continue after an app fails and show each app’s result. Totals MUST include only apps whose queues were read completely. A mix of successful and failed apps or any unchecked downloads means partial. If all apps fail, the attempt fails without stale totals. Editing selections MUST preserve the original report until the next start.
 
 ### Key Entities

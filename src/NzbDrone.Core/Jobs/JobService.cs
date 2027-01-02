@@ -114,7 +114,7 @@ namespace NzbDrone.Core.Jobs
                 }
             }
 
-            if ((type is RemoveWrongSeriesDownloads.TypeId or HashedFilenameScan.TypeId) && (cleanupOptions?.IsValid() == false || cleanupOptions?.HasLanguageOptions() == true))
+            if ((type is RemoveWrongSeriesDownloads.TypeId or QueueRemoveDownloadsWithHashFilenames.TypeId) && (cleanupOptions?.IsValid() == false || cleanupOptions?.HasLanguageOptions() == true))
             {
                 throw new ValidationException(new[] { new ValidationFailure("CleanupOptions", "Select a supported removal method and blocklist option.") });
             }
@@ -137,7 +137,7 @@ namespace NzbDrone.Core.Jobs
             job.JobType = type;
             job.SearchScope = type == Job.SearchType ? searchScope ?? Job.DefaultScope : null;
             job.ConcurrentSearches = type == Job.SearchType ? concurrentSearches ?? false : null;
-            job.CleanupOptions = type is RemoveWrongSeriesDownloads.TypeId or RemoveLocalizedReleases.TypeId or HashedFilenameScan.TypeId ? cleanupOptions ?? new CleanupOptions() : null;
+            job.CleanupOptions = type is RemoveWrongSeriesDownloads.TypeId or RemoveLocalizedReleases.TypeId or QueueRemoveDownloadsWithHashFilenames.TypeId ? cleanupOptions ?? new CleanupOptions() : null;
             job.ApplicationIds = applicationIds;
             if (id == null && !requireRoot)
             {

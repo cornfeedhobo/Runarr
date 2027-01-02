@@ -27,7 +27,7 @@ Use a focusable sort button, visible direction icon and `aria-sort` on the sorte
 
 Keep one `EditJobModal` with a locally scoped width and compact spacing. At 1280 × 800, the complete closed-picker, error-free dialog fits within 820 × 420 px. Keep its dimensions identical with two or 20 compatible apps. All fields and footer actions are visible. On narrow screens or expansion, allow the body to scroll independently of the footer.
 
-1. **Job type** uses the registered catalog dropdown. Default to Find imports with hashed filenames and prefill the new name. Show the selected type’s name, description and supported apps to the right of the form. On small screens place the preview below the dropdown.
+1. **Job type** uses the registered catalog dropdown. Default to Queue - remove downloads with hash filenames and prefill the new name. Show the selected type’s name, description and supported apps to the right of the form. On small screens place the preview below the dropdown.
 2. **Name** is editable and required. Preserve custom input across changes.
 3. **Applications** opens a bounded, scrollable list with named provider instances, checkboxes, Select all and Clear. Keep selection order. Select all captures the compatible IDs available now. Later additions stay unselected. Show a single name or a count when collapsed. Flag missing or incompatible selections and allow removal. With no compatible apps link to Settings → Apps.
 4. **Interval** is blank for manual or a positive whole number of minutes. Retain raw text during editing.

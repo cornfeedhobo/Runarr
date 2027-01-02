@@ -75,7 +75,7 @@ namespace NzbDrone.Core.Jobs
         public CleanupOptions CleanupOptions { get; set; }
 
         public string Name { get; set; }
-        public string JobType { get; set; } = HashedFilenameScan.TypeId;
+        public string JobType { get; set; } = QueueRemoveDownloadsWithHashFilenames.TypeId;
         public List<int> ApplicationIds { get; set; } = new();
         public int? IntervalMinutes { get; set; }
         public DateTime? NextDueUtc { get; set; }

@@ -20,7 +20,9 @@ interface Props {
   onClose: () => void;
 }
 function jobTypeName(type: string) {
-  if (type === 'hashedFilenames') return translate('JobHashedFilenameScan');
+  if (type === 'hashedFilenames') {
+    return translate('JobQueueRemoveDownloadsWithHashFilenames');
+  }
   if (type === 'searchMissing') return translate('JobSearchMissing');
   if (type === 'removeWrongSeriesDownloads') {
     return translate('JobRemoveWrongSeriesDownloads');

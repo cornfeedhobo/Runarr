@@ -71,13 +71,13 @@ namespace NzbDrone.Core.Datastore.Migration
                 Reason = SafeReason(result.Reason),
                 Counts = result.Counts,
                 Findings = result.Findings?.Select(f => new Finding(
-                    HashedFilenameScan.Leaf(f.Reference),
-                    HashedFilenameScan.Leaf(f.Title),
-                    f.Filenames?.Select(HashedFilenameScan.Leaf).ToArray() ?? [],
+                    QueueRemoveDownloadsWithHashFilenames.Leaf(f.Reference),
+                    QueueRemoveDownloadsWithHashFilenames.Leaf(f.Title),
+                    f.Filenames?.Select(QueueRemoveDownloadsWithHashFilenames.Leaf).ToArray() ?? [],
                     SafeReason(f.Reason))).ToList(),
                 Unchecked = result.Unchecked?.Select(u => new UncheckedDownload(
-                    HashedFilenameScan.Leaf(u.Reference),
-                    HashedFilenameScan.Leaf(u.Title),
+                    QueueRemoveDownloadsWithHashFilenames.Leaf(u.Reference),
+                    QueueRemoveDownloadsWithHashFilenames.Leaf(u.Title),
                     SafeReason(u.Reason))).ToList()
             };
         }

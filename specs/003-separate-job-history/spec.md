@@ -38,7 +38,7 @@ As an operator, I want the editor to show just the settings for one job, with th
 
 **Acceptance Scenarios**
 
-1. **Given** the current built-in job, **when** I choose Add Job, **then** the type dropdown shows **Find imports with hashed filenames**, the name is prefilled and the schedule defaults to manual. The editor contains no previous run information.
+1. **Given** the current built-in job, **when** I choose Add Job, **then** the type dropdown shows **Queue - remove downloads with hash filenames**, the name is prefilled and the schedule defaults to manual. The editor contains no previous run information.
 2. **Given** multiple compatible apps, **when** I open the app picker, **then** I can select several without holding a modifier key, use Select all or Clear, and close the picker to see a concise summary. The form does not grow by one line per app.
 3. **Given** an existing job, **when** I open its name or wrench, **then** the same compact form shows its saved type, name, apps and interval. Cancel discards edits. Save changes future runs without starting one.
 4. **Given** invalid input, **when** I try to save, **then** the editor identifies the affected field and keeps my other choices. A background update cannot overwrite an open draft.

@@ -33,4 +33,4 @@
 
 - Items marked incomplete require spec updates before `$speckit-clarify` or `$speckit-plan`.
 - The first review found that “check for two scheduled runs” required history beyond the latest result. Story 2 now compares successive start times. The deletion case now covers the result, schedule and saved connection.
-- All 16 criteria passed after the job changed to **Find imports with hashed filenames**. Story 1 covers whole downloads, Story 2 covers scheduling and Story 3 distinguishes partial scans from failed runs. SC-002 gives the expected counts for a mixed queue.
+- All 16 criteria passed after the job changed to **Queue - remove downloads with hash filenames**. Story 1 covers whole downloads, Story 2 covers scheduling and Story 3 distinguishes partial scans from failed runs. SC-002 gives the expected counts for a mixed queue.

@@ -12,10 +12,15 @@ using static NzbDrone.Core.RootFolders.RemotePathMapping;
 
 namespace NzbDrone.Core.Jobs
 {
-    public class HashedFilenameScan(IHttpClient http, PendingCleanupRepository pending) : IAppJobHandler
+    public class QueueRemoveDownloadsWithHashFilenames(IHttpClient http, PendingCleanupRepository pending) : IAppJobHandler
     {
+        // Saved jobs, history and API clients use this ID independently of the display name.
         public const string TypeId = "hashedFilenames";
-        public JobType Type { get; } = new(TypeId, "JobHashedFilenameScan", "JobHashedFilenameScanHelp", ["Sonarr", "Radarr"]);
+        public JobType Type { get; } = new(
+            TypeId,
+            "JobQueueRemoveDownloadsWithHashFilenames",
+            "JobQueueRemoveDownloadsWithHashFilenamesHelp",
+            ["Sonarr", "Radarr"]);
 
         public static string Leaf(string path) => path?.Replace('\\', '/').Split('/')[^1];
 
@@ -35,7 +40,7 @@ namespace NzbDrone.Core.Jobs
         private sealed class Run(IHttpClient http, PendingCleanupRepository pending, IApplicationSettings app, AppJobContext context, CancellationToken token)
             : QueueCleanup(http, pending, app, context, token)
         {
-            protected override bool Hashed => true;
+            protected override bool HashFilenames => true;
 
             public async Task Execute(AppEvidence result)
             {

@@ -1,6 +1,6 @@
 [All jobs](index.html)
 
-# Find imports with hashed filenames
+# Queue - remove downloads with hash filenames
 
 Use this job to find completed downloads where every media filename
 looks like a hash. Start in preview mode. Runarr reads the queue and
@@ -57,7 +57,7 @@ cleanup. Runarr sends the NZBdav API key in `X-Api-Key`.
 ## Run a scan
 
 1. [Connect Sonarr or Radarr](index.html#connect-an-app).
-2. Open **Jobs → Add Job** and select **Find imports with hashed filenames**.
+2. Open **Jobs → Add Job** and select **Queue - remove downloads with hash filenames**.
 3. Enter a name and select one or more applications. Leave **Interval (minutes)** blank for a manual run.
 4. Save the job and select **Run Now**.
 5. Open **History → History Details** for each app to review the results.

@@ -364,8 +364,8 @@ namespace NzbDrone.Core.Test.JobTests
                 Settings = new SonarrSettings { ApiKey = "secret", BaseUrl = "http://localhost" }
             });
             var events = Mocker.GetMock<IEventAggregator>().Object;
-            var scan = new HashedFilenameScan(Mocker.GetMock<IHttpClient>().Object, Mocker.Resolve<PendingCleanupRepository>());
-            var service = new JobService(Subject, apps.Object, events, [handler ?? scan], Mocker.Resolve<RootFolderRepository>());
+            var hashFilenameJob = new QueueRemoveDownloadsWithHashFilenames(Mocker.GetMock<IHttpClient>().Object, Mocker.Resolve<PendingCleanupRepository>());
+            var service = new JobService(Subject, apps.Object, events, [handler ?? hashFilenameJob], Mocker.Resolve<RootFolderRepository>());
             return new JobRunner(Subject, service, events, TestLogger);
         }
     }

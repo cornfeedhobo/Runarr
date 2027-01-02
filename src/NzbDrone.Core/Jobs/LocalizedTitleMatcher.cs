@@ -109,7 +109,7 @@ namespace NzbDrone.Core.Jobs
 
             foreach (var file in files)
             {
-                var leaf = HashedFilenameScan.Leaf(file.Path);
+                var leaf = QueueRemoveDownloadsWithHashFilenames.Leaf(file.Path);
                 var stem = WrongSeriesMatcher.StripExtension(leaf);
                 if (leaf == stem || Parse(stem) is not { } part || part.Name != release.Name || part.Season != release.Season ||
                     !part.Episode.HasValue || !episodes.Remove(part.Episode))

@@ -6,7 +6,7 @@
 
 ## Summary
 
-Turn the Jobs home page into a place to save and run **Find imports with hashed filenames** against one or more Sonarr or Radarr connections. The runner reads the full queue, groups completed transfers awaiting import and checks the filenames in each app-provided preview. Report suspected matches only when every candidate qualifies. Distinguish unchecked downloads from a failed queue read.
+Turn the Jobs home page into a place to save and run **Queue - remove downloads with hash filenames** against one or more Sonarr or Radarr connections. The runner reads the full queue, groups completed transfers awaiting import and checks the filenames in each app-provided preview. Report suspected matches only when every candidate qualifies. Distinguish unchecked downloads from a failed queue read.
 
 Run Now and fixed intervals share one start operation. Store settings and the latest attempt together. Keep maintenance scheduling, app connection tests and notifications independent. This job has no Arr event trigger or cleanup action.
 

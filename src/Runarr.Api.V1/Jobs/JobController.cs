@@ -84,7 +84,7 @@ namespace Runarr.Api.V1.Jobs
                 }
 
                 ids = [legacyId];
-                type ??= HashedFilenameScan.TypeId;
+                type ??= QueueRemoveDownloadsWithHashFilenames.TypeId;
             }
 
             return _jobs.Save(id, settings.Name, type, ids, settings.IntervalMinutes, settings.SearchScope, settings.ConcurrentSearches, settings.CleanupOptions);

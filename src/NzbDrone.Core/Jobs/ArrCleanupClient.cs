@@ -69,7 +69,7 @@ namespace NzbDrone.Core.Jobs
                 {
                     var id = group.Key.Missing == null ? first.DownloadId : null;
                     var reference = id ?? first.Id.ToString();
-                    var title = group.Select(r => HashedFilenameScan.Leaf(r.Title)).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t) && !t.Any(char.IsControl));
+                    var title = group.Select(r => QueueRemoveDownloadsWithHashFilenames.Leaf(r.Title)).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t) && !t.Any(char.IsControl));
                     downloads.Add(new Download(id, reference, title ?? reference, group.OrderBy(r => r.Id).ToArray()));
                 }
             }
@@ -202,7 +202,7 @@ namespace NzbDrone.Core.Jobs
             string Output(MediaFile file)
             {
                 var path = Canonical(file?.Path);
-                if (path == null || path == root || !path.StartsWith(root, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(HashedFilenameScan.Leaf(file.Path)))
+                if (path == null || path == root || !path.StartsWith(root, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(QueueRemoveDownloadsWithHashFilenames.Leaf(file.Path)))
                 {
                     throw new ScanException("incompleteCandidates");
                 }
@@ -306,7 +306,7 @@ namespace NzbDrone.Core.Jobs
                 return false;
             }
 
-            var leaf = HashedFilenameScan.Leaf(output.TrimEnd('/', '\\'));
+            var leaf = QueueRemoveDownloadsWithHashFilenames.Leaf(output.TrimEnd('/', '\\'));
             var suffix = leaf.Length >= title.Length ? leaf[title.Length..] : "";
             if (!leaf.StartsWith(title, StringComparison.Ordinal) ||
                 !Regex.IsMatch(suffix, @"^(?: \([0-9]+\))?(?:\.(?:mkv|avi|m4v|mp4|ts))?(?:\.strm)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))

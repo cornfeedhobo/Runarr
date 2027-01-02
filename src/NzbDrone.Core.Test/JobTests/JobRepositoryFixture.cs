@@ -38,7 +38,7 @@ namespace NzbDrone.Core.Test.JobTests
         {
             var apps = Mocker.GetMock<IApplicationsRepository>();
             apps.Setup(a => a.All()).Returns([new ApplicationDefinition { Id = 1, Implementation = "Sonarr", Settings = new SonarrSettings { ApiKey = "key" } }]);
-            var service = new JobService(Subject, apps.Object, Mocker.GetMock<IEventAggregator>().Object, [new RemoveLocalizedReleases(null, null, null), new HashedFilenameScan(null, null)], Mocker.Resolve<RootFolderRepository>());
+            var service = new JobService(Subject, apps.Object, Mocker.GetMock<IEventAggregator>().Object, [new RemoveLocalizedReleases(null, null, null), new QueueRemoveDownloadsWithHashFilenames(null, null)], Mocker.Resolve<RootFolderRepository>());
             const string type = RemoveLocalizedReleases.TypeId;
             Assert.Throws<FluentValidation.ValidationException>(() => service.Save(null, "Local", type, [1], null));
             var job = service.Save(null, "Local", type, [1], null, cleanupOptions: new CleanupOptions(KeepTitleLanguages: [4, 3]));
@@ -52,12 +52,12 @@ namespace NzbDrone.Core.Test.JobTests
             Assert.Throws<FluentValidation.ValidationException>(() => service.Save(legacy.Id, legacy.Name, type, [1], 30, cleanupOptions: preview));
             service.Save(legacy.Id, legacy.Name, type, [1], 60, cleanupOptions: preview);
             Subject.Get(legacy.Id).CleanupOptions.SameSettings(preview).Should().BeTrue();
-            service.Save(job.Id, job.Name, HashedFilenameScan.TypeId, [1], null);
+            service.Save(job.Id, job.Name, QueueRemoveDownloadsWithHashFilenames.TypeId, [1], null);
             Subject.Get(job.Id).CleanupOptions.Should().Be(new CleanupOptions());
         }
 
         [TestCase(RemoveWrongSeriesDownloads.TypeId)]
-        [TestCase(HashedFilenameScan.TypeId)]
+        [TestCase(QueueRemoveDownloadsWithHashFilenames.TypeId)]
         public void cleanup_options_are_validated_and_reset_when_omitted(string cleanup)
         {
             var apps = Mocker.GetMock<IApplicationsRepository>();
@@ -66,7 +66,7 @@ namespace NzbDrone.Core.Test.JobTests
                 Id = 1, Implementation = "Sonarr", Settings = new SonarrSettings { ApiKey = "key" }
             };
             apps.Setup(a => a.All()).Returns([sonarr]);
-            var service = new JobService(Subject, apps.Object, Mocker.GetMock<IEventAggregator>().Object, [new RemoveWrongSeriesDownloads(null, null), new HashedFilenameScan(null, null)], Mocker.Resolve<RootFolderRepository>());
+            var service = new JobService(Subject, apps.Object, Mocker.GetMock<IEventAggregator>().Object, [new RemoveWrongSeriesDownloads(null, null), new QueueRemoveDownloadsWithHashFilenames(null, null)], Mocker.Resolve<RootFolderRepository>());
             var job = service.Save(null, "Cleanup", cleanup, [1], null);
             Subject.Get(job.Id).CleanupOptions.Should().Be(new CleanupOptions());
             var options = new CleanupOptions("ignore", "blocklistOnly", true);
@@ -89,7 +89,7 @@ namespace NzbDrone.Core.Test.JobTests
             };
             apps.Setup(a => a.All()).Returns([radarr]);
             var search = Mock.Of<IJobHandler>(h => h.Type == new JobType("searchMissing", "Search", "Help", new[] { "Radarr" }));
-            var service = new JobService(Subject, apps.Object, Mocker.GetMock<IEventAggregator>().Object, [search, new HashedFilenameScan(null, null)], Mocker.Resolve<RootFolderRepository>());
+            var service = new JobService(Subject, apps.Object, Mocker.GetMock<IEventAggregator>().Object, [search, new QueueRemoveDownloadsWithHashFilenames(null, null)], Mocker.Resolve<RootFolderRepository>());
             var job = service.Save(null, "Missing", "searchMissing", [1], null);
             job.SearchScope.Should().Be("onePerProvider");
             job.ConcurrentSearches.Should().BeFalse();

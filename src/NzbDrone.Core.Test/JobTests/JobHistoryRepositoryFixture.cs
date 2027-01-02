@@ -97,7 +97,7 @@ namespace NzbDrone.Core.Test.JobTests
                 jobs.Checkpoint(job, run, app).Should().BeTrue();
             }
 
-            job.JobType = HashedFilenameScan.TypeId;
+            job.JobType = QueueRemoveDownloadsWithHashFilenames.TypeId;
             jobs.TrySave(job).Should().BeTrue();
             var latest = Subject.Latest([job.Id], now)[job.Id];
             latest.JobType.Should().Be(type);

@@ -18,8 +18,8 @@ namespace NzbDrone.Core.Jobs
         protected CancellationToken Token => token;
         protected CleanupOptions Options => _report.Options;
         protected virtual bool Localized => false;
-        protected virtual bool Hashed => false;
-        private string RemovalReason => Hashed ? "hashedRemoved" : Localized ? "localizedRemoved" : "wrongSeries";
+        protected virtual bool HashFilenames => false;
+        private string RemovalReason => HashFilenames ? "hashedRemoved" : Localized ? "localizedRemoved" : "wrongSeries";
         protected readonly ArrCleanupClient _client = new(http, app);
         private readonly NzbDavVerifier _verifier = app is SonarrSettings sonarr ? new(http, sonarr) : null;
         protected readonly CleanupEvidence _report = new([], context.CleanupOptions ?? new CleanupOptions());
@@ -29,7 +29,7 @@ namespace NzbDrone.Core.Jobs
         {
             try
             {
-                return await _client.Queue(token, !Hashed);
+                return await _client.Queue(token, !HashFilenames);
             }
             catch (Exception ex) when (!token.IsCancellationRequested)
             {
@@ -76,7 +76,7 @@ namespace NzbDrone.Core.Jobs
                     }
 
                     _unresolved.Add(claim.DownloadId);
-                    if (Hashed || !present.Any(r => r.Blocked))
+                    if (HashFilenames || !present.Any(r => r.Blocked))
                     {
                         (_report.PendingReferences ??= []).Add(Safe(claim.DownloadId, claim.RunId.ToString()));
                     }
@@ -130,7 +130,7 @@ namespace NzbDrone.Core.Jobs
                 return item with { Reason = "noCategory" };
             }
 
-            if (Hashed && !Options.ConfirmEnabled)
+            if (HashFilenames && !Options.ConfirmEnabled)
             {
                 return item with { Reason = "hashPreview" };
             }

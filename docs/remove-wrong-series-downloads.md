@@ -127,7 +127,7 @@ remote symlinks or filesystem aliases from path strings alone.
 | Star Trek: The Next Generation, S02E11, *Contagion* | `Star.Trek.S02E11.Fridays.Child.1080p.mkv.strm` matches [Friday's Child](https://www.tvmaze.com/episodes/44416/star-trek-2x11-fridays-child) from the original series. | Eligible if the other checks pass, even when the original series is absent from Sonarr. |
 | Total Drama (2007), S01E03, *The Big Sleep* | The filename identifies [Drown Town Abbey](https://www.tvmaze.com/episodes/2524911/total-drama-island-1x03-drown-town-abbey) from Total Drama Island (2023). | Eligible if the other checks pass. An existing copy of *The Big Sleep* has no bearing on the match. |
 | Cowboy Bebop | A release uses a different show name and episode number, but its episode title appears elsewhere in the expected series. | Kept. The alternate ordering could explain the difference. |
-| Any series | A filename contains only a hash or lacks an episode title. | Kept. Use the [hashed filename scan](find-imports-with-hashed-filenames.html) to investigate. |
+| Any series | A filename contains only a hash or lacks an episode title. | Kept. For hash filenames, use [Queue - remove downloads with hash filenames](queue-remove-downloads-with-hash-filenames.html). |
 
 ### Metadata and network access
 

@@ -15,11 +15,11 @@ using NzbDrone.Core.Jobs;
 
 namespace NzbDrone.Core.Test.JobTests
 {
-    public abstract class ScanTest
+    public abstract class HashFilenameJobTest
     {
         protected readonly List<HttpRequest> Requests = new();
         private readonly Queue<(string Body, HttpStatusCode Status)> _responses = new();
-        protected HashedFilenameScan Scan;
+        protected QueueRemoveDownloadsWithHashFilenames Handler;
 
         [SetUp]
         public void Setup()
@@ -33,7 +33,7 @@ namespace NzbDrone.Core.Test.JobTests
                 var response = _responses.Dequeue();
                 return new HttpResponse(request, new HttpHeader(), new CookieCollection(), response.Body, statusCode: response.Status);
             });
-            Scan = new HashedFilenameScan(client.Object, null);
+            Handler = new QueueRemoveDownloadsWithHashFilenames(client.Object, null);
         }
 
         protected void Respond(string body, HttpStatusCode status = HttpStatusCode.OK) => _responses.Enqueue((body, status));
@@ -44,13 +44,13 @@ namespace NzbDrone.Core.Test.JobTests
                 ? new SonarrSettings { BaseUrl = "https://localhost/prefix/", ApiKey = "secret" }
                 : new RadarrSettings { BaseUrl = "https://localhost/prefix/", ApiKey = "secret" };
             var attempt = new AppEvidence();
-            await Scan.Execute(settings, attempt, new AppJobContext([], () => true), CancellationToken.None);
+            await Handler.Execute(settings, attempt, new AppJobContext([], () => true), CancellationToken.None);
             return attempt;
         }
     }
 
     [TestFixture]
-    public class ArrQueueReaderFixture : ScanTest
+    public class ArrQueueReaderFixture : HashFilenameJobTest
     {
         [TestCase(true, "includeUnknownSeriesItems")]
         [TestCase(false, "includeUnknownMovieItems")]
@@ -96,7 +96,7 @@ namespace NzbDrone.Core.Test.JobTests
         {
             var client = new Mock<IHttpClient>();
             client.Setup(c => c.ExecuteAsync(It.IsAny<HttpRequest>())).ThrowsAsync(new WebException("private-secret", status));
-            Scan = new HashedFilenameScan(client.Object, null);
+            Handler = new QueueRemoveDownloadsWithHashFilenames(client.Object, null);
             Assert.ThrowsAsync<ScanException>(() => Run()).Message.Should().Be(reason);
         }
 
