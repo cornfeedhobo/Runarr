@@ -20,6 +20,7 @@ namespace NzbDrone.Automation.Test
     public class MainPagesTest : AutomationTest
     {
         private const string HashFilenameJobName = "Queue - remove downloads with hash filenames";
+        private const string SearchMissingContentJobName = "Search - missing content";
         private const string NoMatches = "No downloads matched the filename rule.";
 
         private PageBase _page;
@@ -304,6 +305,8 @@ namespace NzbDrone.Automation.Test
                 var type = new SelectElement(_page.Find(By.Name("jobType")));
                 type.SelectedOption.Text.Should().Be(HashFilenameJobName);
                 type.SelectByValue("searchMissing");
+                type.SelectedOption.Text.Should().Be(SearchMissingContentJobName);
+                _page.Find(By.Name("name")).GetDomProperty("value").Should().Be(SearchMissingContentJobName);
                 new SelectElement(_page.Find(By.Name("searchScope"))).SelectedOption.Text.Should().Be("One per provider");
                 _page.Find(By.Name("concurrentSearches")).Selected.Should().BeFalse();
                 _page.Find(By.Name("name")).SendKeys(Keys.Control + "a" + Keys.Null + "Find both");
@@ -580,7 +583,7 @@ namespace NzbDrone.Automation.Test
                 }
 
                 _page.Find(By.CssSelector("tbody [aria-label='Ready']"));
-                CheckReport("Search submitted", 2);
+                CheckReport("Search submitted", 2, SearchMissingContentJobName);
                 searches.Should().BeEquivalentTo("MoviesSearch", "SeasonSearch");
                 Click("Edit Job");
                 Click("Delete");

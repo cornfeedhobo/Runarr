@@ -1,4 +1,4 @@
-# Research — Search for Missing content
+# Research — Search - missing content
 
 The [five decisions](spec.md#clarifications) govern selection. The questions below concern implementation and compatibility. Evidence comes from the local Runarr code, adjacent provider checkouts and upstream source. No live commands were sent.
 

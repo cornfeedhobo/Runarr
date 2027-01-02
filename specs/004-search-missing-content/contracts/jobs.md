@@ -9,8 +9,8 @@ Extend [Jobs v1](../../003-separate-job-history/contracts/jobs-api.md) in place.
 ```json
 {
   "id": "searchMissing",
-  "nameKey": "JobSearchMissing",
-  "descriptionKey": "JobSearchMissingHelp",
+  "nameKey": "JobSearchMissingContent",
+  "descriptionKey": "JobSearchMissingContentHelp",
   "implementations": ["Radarr", "Sonarr"]
 }
 ```
@@ -71,7 +71,7 @@ Expose the same evidence in `latestAttempt.search` for one instance or `latestAt
 
 ## Browser contract
 
-1. Keep Add Job on the existing hash scan by default, independent of registry ordering. Choose **Search for Missing content** to display a labeled Search scope select and Concurrent Searches checkbox. Keep the common name, application picker, interval and actions. Use existing translated form controls. Explain the probability difference, per-instance queue exclusion, potential automatic downloads and delay bypass in the editor.
+1. Keep Add Job on the existing hash scan by default, independent of registry ordering. Choose **Search - missing content** to display a labeled Search scope select and Concurrent Searches checkbox. Keep the common name, application picker, interval and actions. Use existing translated form controls. Explain the probability difference, per-instance queue exclusion, potential automatic downloads and delay bypass in the editor.
 2. Initialize defaults on a new search selection. Restore both fields on edit, refresh, reconnect and validation errors. Drop them when switching to the hash scan. Preserve selected compatible app IDs. Never lose custom names. Ensure the explicit payload built on save includes both search fields even when false.
 3. Use the current History shortcut and Details dialog. Translate the recorded job type and search outcomes. Show the chosen movie or series and season, per-app reason and available timing. Keep active, interrupted, missing-app and expired states readable. Never render hash findings or scan-only empty text for search evidence.
 4. Preserve keyboard operation, focus return, readable labels at 375 px, URL-base routing and existing scan dimensions. Keep Jobs and History tables unchanged. Opening, editing and saving issue no Arr search.

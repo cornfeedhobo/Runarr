@@ -16,7 +16,7 @@ using NzbDrone.Core.Jobs;
 
 namespace NzbDrone.Core.Test.JobTests
 {
-    public class SearchMissingFixture
+    public class SearchMissingContentFixture
     {
         private const string Empty = """{"page":1,"pageSize":100,"totalRecords":0,"records":[]}""";
         private const string Film = """{"id":17,"tmdbId":20,"title":"  Léon!  ","monitored":true,"isAvailable":true}""";
@@ -49,7 +49,7 @@ namespace NzbDrone.Core.Test.JobTests
             var apps = Enumerable.Range(0, count).Select(i => new RunTarget(i, i + 1, sonarr ?
                 new SonarrSettings { ApiKey = "key", BaseUrl = $"http://localhost/{i}" } :
                 new RadarrSettings { ApiKey = "key", BaseUrl = $"http://localhost/{i}" })).ToList();
-            var handler = new SearchMissing(new ArrSearchClient(http.Object));
+            var handler = new SearchMissingContent(new ArrSearchClient(http.Object));
             var results = new List<AppOutcome>();
             await foreach (var result in handler.Execute(job, apps, _ => !changed, CancellationToken.None))
             {
@@ -87,7 +87,7 @@ namespace NzbDrone.Core.Test.JobTests
                 return new HttpResponse(request, new HttpHeader(), new CookieCollection(), body);
             });
             var apps = new[] { 1, 2 }.Select(i => new RunTarget(i - 1, i, new SonarrSettings { ApiKey = "key", BaseUrl = $"http://localhost/{i}" })).ToList();
-            var handler = new SearchMissing(new ArrSearchClient(http.Object));
+            var handler = new SearchMissingContent(new ArrSearchClient(http.Object));
             var job = new Job { SearchScope = Job.DefaultScope, ConcurrentSearches = true };
             await foreach (var result in handler.Execute(job, apps, _ => true, CancellationToken.None))
             {

@@ -1,4 +1,4 @@
-# Implementation Plan — Search for Missing content
+# Implementation Plan — Search - missing content
 
 **Git branch** `main` · **Spec Kit feature** `004-search-missing-content` · **Date** 2026-12-25 · [Specification](spec.md)
 
@@ -52,7 +52,7 @@ src/
 ├── NzbDrone.Core/
 │   ├── Datastore/Migration/         049 search settings
 │   ├── Jobs/                        existing runner, registry, repository and evidence
-│   │                                new SearchMissing handler, selector and Arr reads
+│   │                                new SearchMissingContent handler, selector and Arr reads
 │   └── Localization/Core/en.json    type, options, guidance and report text
 ├── Runarr.Api.V1/                   Jobs/ and openapi.json
 ├── NzbDrone.Core.Test/              JobTests/ and Datastore/Migration/
@@ -65,7 +65,7 @@ frontend/src/
 
 **Structure decision** — Keep the feature in Jobs. Share only the HTTP setup and page checks that the two handlers actually need. Keep the new selector independent of storage and transport. Keep the current table, job actions and draft restoration intact.
 
-**Registration order** — Exercise the concrete SearchMissing handler directly in provider fixtures. DryIoc discovers implementations of the handler interfaces automatically. Attach the run-level interface and publish the single descriptor for both providers in T031, after both provider paths, mixed selection, editor controls and draft handling are ready. Keep Add Job on the existing scan.
+**Registration order** — Exercise the concrete SearchMissingContent handler directly in provider fixtures. DryIoc discovers implementations of the handler interfaces automatically. Attach the run-level interface and publish the single descriptor for both providers in T031, after both provider paths, mixed selection, editor controls and draft handling are ready. Keep Add Job on the existing scan.
 
 ## Phase 0 — Research
 

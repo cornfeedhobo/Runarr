@@ -1,10 +1,10 @@
-# Specification Quality Checklist: Search for Missing content
+# Specification Quality Checklist: Search - missing content
 
 **Purpose** — Validate completeness and quality before planning
 
 **Created** — 2026-12-25
 
-**Feature** — [Search for Missing content](../spec.md)
+**Feature** — [Search - missing content](../spec.md)
 
 ## Content Quality
 

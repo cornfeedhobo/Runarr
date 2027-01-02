@@ -119,7 +119,8 @@ namespace NzbDrone.Integration.Test.ApiTests
             cleanup["nameKey"].ToString().Should().Be("JobRemoveWrongSeriesDownloads");
             cleanup["implementations"].AsArray().ToJsonString().Should().Be("[\"Sonarr\"]");
             var search = System.Linq.Enumerable.Single(types, t => (string)t["id"] == "searchMissing");
-            search["nameKey"].ToString().Should().Be("JobSearchMissing");
+            search["nameKey"].ToString().Should().Be("JobSearchMissingContent");
+            search["descriptionKey"].ToString().Should().Be("JobSearchMissingContentHelp");
             search["implementations"].AsArray().ToJsonString().Should().Contain("Radarr").And.Contain("Sonarr");
             var page = await client.GetFromJsonAsync<JsonNode>(path + "?jobId=9999&page=8");
             ((int)page["totalRecords"]).Should().Be(0);

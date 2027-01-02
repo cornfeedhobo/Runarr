@@ -1,4 +1,4 @@
-# Feature Specification: Search for Missing content
+# Feature Specification: Search - missing content
 
 **Feature Branch**: `main` (current branch)
 
@@ -66,7 +66,7 @@ As an operator, I want to schedule the same job for Radarr, Sonarr or both and c
 
 **Acceptance Scenarios**
 
-1. **Given** a new job, **When** I select **Search for Missing content**, **Then** I see the usual name, applications and interval fields plus **Search scope** set to **One per provider** and **Concurrent Searches** off. Saving and reopening preserves both choices and sends no search.
+1. **Given** a new job, **When** I select **Search - missing content**, **Then** I see the usual name, applications and interval fields plus **Search scope** set to **One per provider** and **Concurrent Searches** off. Saving and reopening preserves both choices and sends no search.
 2. **Given** the test libraries, **When** the switch is off, **Then** one randomly chosen Radarr searches for the movie and one randomly chosen Sonarr searches for the season.
 3. **Given** the same missing content, **When** the switch is on, **Then** each eligible instance receives exactly one search. Within each group, all requests start without waiting for another instance's reply.
 4. **Given** every missing movie is queued, **When** an eligible season exists, **Then** the movie selection ends and the season search still proceeds.
@@ -88,7 +88,7 @@ As an operator, I want to schedule the same job for Radarr, Sonarr or both and c
 
 ### Functional Requirements
 
-- **FR-001** — Jobs MUST offer **Search for Missing content** for one or more selected Radarr or Sonarr instances, including mixed selections. Preserve the existing manual and interval scheduling rules. Only Run Now and scheduled starts may initiate searches.
+- **FR-001** — Jobs MUST offer **Search - missing content** for one or more selected Radarr or Sonarr instances, including mixed selections. Preserve the existing manual and interval scheduling rules. Only Run Now and scheduled starts may initiate searches.
 - **FR-002** — The job editor MUST save two job-specific settings, **Search scope** and **Concurrent Searches**. Default to **One per provider** with Concurrent Searches off. Explain both controls and that receiving apps may start downloads.
 - **FR-003** — Each run MUST collect the complete current missing movie list from every selected, readable Radarr instance. Include only monitored movies that the reporting instance marks available. Group the same movie across qualifying instances by its shared TMDB movie identifier. Include each reporting instance once.
 - **FR-004** — Each run MUST examine every season of every series in each selected, readable Sonarr instance. Include a season only if both the series and the season are monitored on that instance and the episode file count is less than the counted episode count. Group by the shared TVDB series identifier and season number. Use Sonarr's counted episodes even when the total planned episode count is higher.

@@ -1,6 +1,6 @@
 [All jobs](index.html)
 
-# Search for Missing content
+# Search - missing content
 
 **Sonarr and Radarr · Can start downloads**
 
@@ -19,7 +19,7 @@ select. Sonarr and Radarr handle the actual searches and release selection.
 ## Set up the job
 
 1. [Connect your apps](index.html#connect-an-app). Open **Jobs → Add Job**
-   and choose **Search for Missing content**.
+   and choose **Search - missing content**.
 2. Enter a **Name** and select the **Applications** to include. You can mix
    multiple Sonarr and Radarr instances.
 3. Choose a **Search scope**. Select **One combined draw** and leave

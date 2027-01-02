@@ -261,7 +261,7 @@ namespace NzbDrone.Core.Test.JobTests
         public void scheduled_search_uses_the_claimed_definition_and_local_season()
         {
             var http = Mocker.GetMock<IHttpClient>();
-            var runner = CreateRunner(new SearchMissing(new ArrSearchClient(http.Object)));
+            var runner = CreateRunner(new SearchMissingContent(new ArrSearchClient(http.Object)));
             var commands = new List<string>();
             http.Setup(c => c.ExecuteAsync(It.IsAny<HttpRequest>())).ReturnsAsync((HttpRequest request) =>
             {

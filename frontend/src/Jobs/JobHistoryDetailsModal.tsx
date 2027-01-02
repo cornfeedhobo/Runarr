@@ -23,7 +23,7 @@ function jobTypeName(type: string) {
   if (type === 'hashedFilenames') {
     return translate('JobQueueRemoveDownloadsWithHashFilenames');
   }
-  if (type === 'searchMissing') return translate('JobSearchMissing');
+  if (type === 'searchMissing') return translate('JobSearchMissingContent');
   if (type === 'removeWrongSeriesDownloads') {
     return translate('JobRemoveWrongSeriesDownloads');
   }

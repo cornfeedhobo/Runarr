@@ -1,4 +1,4 @@
-# Validate Search for Missing content after implementation
+# Validate Search - missing content after implementation
 
 Use a disposable Linux x64 checkout, Bash, .NET SDK 10.0.405, Node 22 with Yarn Classic on PATH, Python 3, Chrome and matching ChromeDriver. Start at the repository root with no real profile or database overrides. The integration harness can stop existing Runarr processes and uses ports starting at 9797. Finish the suites before starting the manual host.
 
@@ -15,7 +15,7 @@ dotnet build src/Runarr.sln -c Debug -p:Platform=Posix \
   -p:RuntimeIdentifiers=linux-x64 -p:AppendRuntimeIdentifierToOutputPath=false
 test -f _output/UI/index.html
 test -f _output/net10.0/Runarr.dll
-dotnet test _tests/net10.0/Runarr.Core.Test.dll --filter 'FullyQualifiedName~Job|FullyQualifiedName~SearchMissing|FullyQualifiedName~ApplicationConnectionFixture'
+dotnet test _tests/net10.0/Runarr.Core.Test.dll --filter 'FullyQualifiedName~Job|FullyQualifiedName~SearchMissingContent|FullyQualifiedName~ApplicationConnectionFixture'
 dotnet test _tests/net10.0/Runarr.Core.Test.dll --filter 'TestCategory=DbTest'
 dotnet test _tests/net10.0/Runarr.Api.V1.Test.dll
 dotnet test _tests/net10.0/Runarr.Integration.Test.dll --filter 'FullyQualifiedName~Job'
@@ -91,7 +91,7 @@ dotnet _output/net10.0/Runarr.dll -nobrowser -nosingleinstancecheck -data="$work
 ```
 
 1. In Settings → Apps create Radarr r1 and r2, Sonarr s1 and s2. Use `http://127.0.0.1:29898/r1` and substitute each other name in the path. Use dummy key `0123456789abcdef0123456789abcdef`. Only status checks should reach the stub.
-2. Add **Search for Missing content**, select all four and keep the interval blank. Reopen it. Verify defaults and help per the [browser contract](contracts/jobs.md#browser-contract). Expect zero commands.
+2. Add **Search - missing content**, select all four and keep the interval blank. Reopen it. Verify defaults and help per the [browser contract](contracts/jobs.md#browser-contract). Expect zero commands.
 3. Use Run Now for each combination below. Wait for completion before the next run. Match request bodies against the [Arr contract](contracts/arr.md). A movie must use 11 or 12 and a season must use 21 or 22 with season number 2. Check four History rows per run.
 
 | Scope | Concurrent Searches off | Concurrent Searches on |

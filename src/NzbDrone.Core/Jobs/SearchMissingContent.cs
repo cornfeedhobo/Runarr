@@ -7,13 +7,13 @@ using System.Threading.Tasks;
 
 namespace NzbDrone.Core.Jobs
 {
-    public class SearchMissing : IRunJobHandler
+    public class SearchMissingContent : IRunJobHandler
     {
         private readonly ArrSearchClient _client;
 
-        public JobType Type { get; } = new(Job.SearchType, "JobSearchMissing", "JobSearchMissingHelp", ["Radarr", "Sonarr"]);
+        public JobType Type { get; } = new(Job.SearchType, "JobSearchMissingContent", "JobSearchMissingContentHelp", ["Radarr", "Sonarr"]);
 
-        public SearchMissing(ArrSearchClient client)
+        public SearchMissingContent(ArrSearchClient client)
         {
             _client = client;
         }

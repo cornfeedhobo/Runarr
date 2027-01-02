@@ -1,4 +1,4 @@
-# Search for Missing content — data model
+# Search - missing content — data model
 
 ## Persisted definition
 
