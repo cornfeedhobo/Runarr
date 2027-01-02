@@ -116,6 +116,6 @@ As an operator, I want to distinguish a successful cleanup from a failed check, 
 
 ## Assumptions
 
-- The existing [job controls](../002-job-runner-mvp/spec.md), [History](../003-separate-job-history/spec.md) and [cleanup choices](../../docs/remove-wrong-series-downloads.md) apply. The wrong-series job remains separate.
+- The existing [job controls](../002-job-runner-mvp/spec.md), [History](../003-separate-job-history/spec.md) and [cleanup choices](../../docs/queue-remove-downloads-from-the-wrong-series.md) apply. The wrong-series job remains separate.
 - Selecting Spanish expresses a preference against releases with Spanish series titles. The operator accepts that a translated title can accompany any audio language. The 29 recorded matches establish detection coverage. Live eligibility depends on current preferences and transfer safety.
 - Sonarr manages blocklisting and replacement selection. It may find no suitable replacement. The job preserves the series' quality and language settings and does not guarantee the audio of a future download.

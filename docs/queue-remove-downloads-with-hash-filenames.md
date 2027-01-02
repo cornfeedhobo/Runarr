@@ -47,7 +47,7 @@ The manual import request uses the download ID. The DELETE request uses
 the queue row ID. Blocklist and Search uses the same DELETE request.
 Runarr sends no separate search command for this job.
 
-If you link a Sonarr download client to [NZBdav](remove-wrong-series-downloads.html#verify-removal-with-nzbdav),
+If you link a Sonarr download client to [NZBdav](queue-remove-downloads-from-the-wrong-series.html#verify-removal-with-nzbdav),
 also allow these requests to the configured NZBdav server for enabled
 cleanup. Runarr sends the NZBdav API key in `X-Api-Key`.
 
@@ -133,7 +133,7 @@ cleanup settings or app connection also stop removal.
 Runarr sends one removal request per qualifying download and reads the
 queue again. A cleared queue does not prove that the client deleted files.
 With Remove from Download Client, Radarr and Sonarr without a
-[linked NZBdav client](remove-wrong-series-downloads.html#verify-removal-with-nzbdav)
+[linked NZBdav client](queue-remove-downloads-from-the-wrong-series.html#verify-removal-with-nzbdav)
 can report Unconfirmed even when the queue entry disappears. Runarr can
 only confirm client removal when the transfer leaves both the NZBdav
 queue and history. If History shows Unconfirmed, inspect both the app
@@ -160,7 +160,7 @@ cleanup result to see the decision.
   queue settle and run the scan again.
 
 If the filenames are readable but identify a different TV show, use the
-[wrong-series preview](remove-wrong-series-downloads.html) to investigate.
+[wrong-series preview](queue-remove-downloads-from-the-wrong-series.html) to investigate.
 
 ## API example
 

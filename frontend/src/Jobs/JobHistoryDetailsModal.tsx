@@ -25,7 +25,7 @@ function jobTypeName(type: string) {
   }
   if (type === 'searchMissing') return translate('JobSearchMissingContent');
   if (type === 'removeWrongSeriesDownloads') {
-    return translate('JobRemoveWrongSeriesDownloads');
+    return translate('JobQueueRemoveDownloadsFromTheWrongSeries');
   }
   if (type === 'removeLocalizedReleases')
     return translate('JobRemoveLocalizedReleases');

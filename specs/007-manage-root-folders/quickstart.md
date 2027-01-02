@@ -16,7 +16,7 @@ dotnet build src/Runarr.sln -c Debug -p:Platform=Posix \
 test -f _output/UI/index.html
 test -f _output/net10.0/Runarr.dll
 dotnet test _tests/net10.0/Runarr.Core.Test.dll --filter 'FullyQualifiedName~RootFolder'
-dotnet test _tests/net10.0/Runarr.Core.Test.dll --filter 'FullyQualifiedName~WrongSeriesRunnerFixture|FullyQualifiedName~LocalizedRunnerFixture'
+dotnet test _tests/net10.0/Runarr.Core.Test.dll --filter 'FullyQualifiedName~QueueRemoveDownloadsFromTheWrongSeriesFixture|FullyQualifiedName~LocalizedRunnerFixture'
 dotnet test _tests/net10.0/Runarr.Api.V1.Test.dll
 dotnet test _tests/net10.0/Runarr.Integration.Test.dll --filter 'FullyQualifiedName~RootFolderFixture'
 dotnet test _tests/net10.0/Runarr.Automation.Test.dll --filter 'FullyQualifiedName~MainPagesTest'

@@ -62,7 +62,7 @@ src/
 │   └── openapi.json
 ├── NzbDrone.Core.Test/
 │   ├── RootFolderTests/{RootFolderService,RootFolderRepository,RootFolderMigration}Fixture.cs
-│   └── JobTests/WrongSeriesRunnerFixture.cs
+│   └── JobTests/QueueRemoveDownloadsFromTheWrongSeriesFixture.cs
 ├── NzbDrone.Integration.Test/ApiTests/RootFolderFixture.cs
 └── NzbDrone.Automation.Test/MainPagesTest.cs
 frontend/src/

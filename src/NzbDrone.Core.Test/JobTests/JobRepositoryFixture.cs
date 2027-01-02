@@ -56,7 +56,7 @@ namespace NzbDrone.Core.Test.JobTests
             Subject.Get(job.Id).CleanupOptions.Should().Be(new CleanupOptions());
         }
 
-        [TestCase(RemoveWrongSeriesDownloads.TypeId)]
+        [TestCase(QueueRemoveDownloadsFromTheWrongSeries.TypeId)]
         [TestCase(QueueRemoveDownloadsWithHashFilenames.TypeId)]
         public void cleanup_options_are_validated_and_reset_when_omitted(string cleanup)
         {
@@ -66,7 +66,7 @@ namespace NzbDrone.Core.Test.JobTests
                 Id = 1, Implementation = "Sonarr", Settings = new SonarrSettings { ApiKey = "key" }
             };
             apps.Setup(a => a.All()).Returns([sonarr]);
-            var service = new JobService(Subject, apps.Object, Mocker.GetMock<IEventAggregator>().Object, [new RemoveWrongSeriesDownloads(null, null), new QueueRemoveDownloadsWithHashFilenames(null, null)], Mocker.Resolve<RootFolderRepository>());
+            var service = new JobService(Subject, apps.Object, Mocker.GetMock<IEventAggregator>().Object, [new QueueRemoveDownloadsFromTheWrongSeries(null, null), new QueueRemoveDownloadsWithHashFilenames(null, null)], Mocker.Resolve<RootFolderRepository>());
             var job = service.Save(null, "Cleanup", cleanup, [1], null);
             Subject.Get(job.Id).CleanupOptions.Should().Be(new CleanupOptions());
             var options = new CleanupOptions("ignore", "blocklistOnly", true);

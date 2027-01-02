@@ -13,7 +13,7 @@ using NzbDrone.Core.RootFolders;
 
 namespace NzbDrone.Core.Test.JobTests
 {
-    public class WrongSeriesRunnerFixture : CleanupFixture
+    public class QueueRemoveDownloadsFromTheWrongSeriesFixture : CleanupFixture
     {
         protected override IAppJobHandler BuildHandler(Scenario scenario) => CreateHandler(scenario);
 
@@ -96,11 +96,11 @@ namespace NzbDrone.Core.Test.JobTests
             scenario.Writes.Should().Be(writes);
         }
 
-        private RemoveWrongSeriesDownloads CreateHandler(Scenario scenario)
+        private QueueRemoveDownloadsFromTheWrongSeries CreateHandler(Scenario scenario)
         {
             var client = new Mock<IHttpClient>(MockBehavior.Strict);
             client.Setup(c => c.ExecuteAsync(It.IsAny<HttpRequest>())).ReturnsAsync((HttpRequest r) => scenario.Respond(r));
-            return new RemoveWrongSeriesDownloads(client.Object, Mocker.Resolve<PendingCleanupRepository>());
+            return new QueueRemoveDownloadsFromTheWrongSeries(client.Object, Mocker.Resolve<PendingCleanupRepository>());
         }
 
         [TestCase("id")]

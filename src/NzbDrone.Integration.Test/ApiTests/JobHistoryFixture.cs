@@ -116,7 +116,8 @@ namespace NzbDrone.Integration.Test.ApiTests
             client.DefaultRequestHeaders.Add("X-Api-Key", ApiKey);
             var types = await client.GetFromJsonAsync<JsonArray>("jobs/types");
             var cleanup = System.Linq.Enumerable.Single(types, t => (string)t["id"] == "removeWrongSeriesDownloads");
-            cleanup["nameKey"].ToString().Should().Be("JobRemoveWrongSeriesDownloads");
+            cleanup["nameKey"].ToString().Should().Be("JobQueueRemoveDownloadsFromTheWrongSeries");
+            cleanup["descriptionKey"].ToString().Should().Be("JobQueueRemoveDownloadsFromTheWrongSeriesHelp");
             cleanup["implementations"].AsArray().ToJsonString().Should().Be("[\"Sonarr\"]");
             var search = System.Linq.Enumerable.Single(types, t => (string)t["id"] == "searchMissing");
             search["nameKey"].ToString().Should().Be("JobSearchMissingContent");

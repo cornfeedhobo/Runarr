@@ -85,7 +85,7 @@ Field citations use `SavedRoot` for [Saved root](data-model.md#saved-root) and `
 - [X] T023 [P] [US3] Extend `src/NzbDrone.Integration.Test/ApiTests/RootFolderFixture.cs` for the [DELETE contract](contracts/rootfolder.md). Verify authentication, empty success body, missing and repeated IDs, removal while offline, unchanged sibling roots and intact files.
 - [X] T024 [P] [US3] Extend `src/NzbDrone.Automation.Test/MainPagesTest.cs` for the [removal flow](contracts/settings.md#add-and-remove). Verify path-specific labels, confirmation copy, cancellation, keyboard focus, duplicate submission prevention and the result after reload.
 - [X] T025 [P] [US3] Extend `src/NzbDrone.Core.Test/RootFolderTests/RootFolderServiceFixture.cs` to remove a root during a held probe. Assert no disk operations from deletion, no resurrection on late completion and no false success on repository failure.
-- [X] T026 [P] [US3] Extend `src/NzbDrone.Core.Test/JobTests/WrongSeriesRunnerFixture.cs` to replay a protected transfer before local registration, while registered and after removal. Compare settings, Sonarr requests and cleanup decisions with both valid and failed remote root reads. Use fakes and assert no remote writes.
+- [X] T026 [P] [US3] Extend `src/NzbDrone.Core.Test/JobTests/QueueRemoveDownloadsFromTheWrongSeriesFixture.cs` to replay a protected transfer before local registration, while registered and after removal. Compare settings, Sonarr requests and cleanup decisions with both valid and failed remote root reads. Use fakes and assert no remote writes.
 
 ### Implementation
 

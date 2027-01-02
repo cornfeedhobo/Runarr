@@ -54,8 +54,8 @@ namespace NzbDrone.Core.Test.JobTests
 
         [TestCase(1, Job.SearchType)]
         [TestCase(2, Job.SearchType)]
-        [TestCase(1, RemoveWrongSeriesDownloads.TypeId)]
-        [TestCase(2, RemoveWrongSeriesDownloads.TypeId)]
+        [TestCase(1, QueueRemoveDownloadsFromTheWrongSeries.TypeId)]
+        [TestCase(2, QueueRemoveDownloadsFromTheWrongSeries.TypeId)]
         [TestCase(1, RemoveLocalizedReleases.TypeId)]
         [TestCase(2, RemoveLocalizedReleases.TypeId)]
         [TestCase(1, RemoveLocalizedReleases.TypeId, "titleOnly")]

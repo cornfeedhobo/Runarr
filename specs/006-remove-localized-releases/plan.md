@@ -52,7 +52,7 @@ src/
 │   ├── Jobs/
 │   │   ├── Job.cs, IJobHandler.cs, JobService.cs, JobRunner.cs
 │   │   ├── RemoveLocalizedReleases.cs, LocalizedTitleMatcher.cs, SonarrLanguagePreference.cs
-│   │   ├── RemoveWrongSeriesDownloads.cs, SonarrCleanup.cs, SonarrCleanupClient.cs
+│   │   ├── QueueRemoveDownloadsFromTheWrongSeries.cs, SonarrCleanup.cs, SonarrCleanupClient.cs
 │   │   ├── ArrQueueReader.cs, NzbDavVerifier.cs, LatestAttempt.cs
 │   │   └── PendingCleanupRepository.cs
 │   ├── Datastore/Migration/051_pending_cleanup.cs

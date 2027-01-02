@@ -45,7 +45,7 @@ one HTTP or HTTPS URL in UTF-8 and fit within 8 KiB. Runarr passes the URL
 to `ffprobe` through standard input so the download key stays out of the
 process list. `ffprobe` opens the stream.
 
-- For a [matching NZBdav client](remove-wrong-series-downloads.html#verify-removal-with-nzbdav),
+- For a [matching NZBdav client](queue-remove-downloads-from-the-wrong-series.html#verify-removal-with-nzbdav),
   Runarr trusts the configured server's `/view/` path by default.
 - For another stream server or a different URL, open **Settings → Apps**,
   edit Sonarr and show advanced settings. Set **Trusted .strm base URL**
@@ -92,7 +92,7 @@ cannot run, Runarr skips both.
 | Removal Method | What Runarr asks Sonarr to do |
 | --- | --- |
 | Remove from Download Client (default) | Remove the download from the client, which may delete the files. |
-| Change Category | Move the download to the client's [post-import category](remove-wrong-series-downloads.html#removal-method). The client must have one configured. |
+| Change Category | Move the download to the client's [post-import category](queue-remove-downloads-from-the-wrong-series.html#removal-method). The client must have one configured. |
 | Ignore Download | Stop processing the download and leave it in the client. |
 
 | Blocklist Release | What Runarr asks Sonarr to do |
@@ -204,7 +204,7 @@ fresh queue, library and import data.
 
 - Changes to the job, connection, files, pointer contents, profile rules
   or the sequence of language IDs in any file stop the action.
-- If the client name matches a configured [NZBdav verifier](remove-wrong-series-downloads.html#verify-removal-with-nzbdav)
+- If the client name matches a configured [NZBdav verifier](queue-remove-downloads-from-the-wrong-series.html#verify-removal-with-nzbdav)
   exactly, the download must be absent from the active queue. Its completed
   history entry must match the ID, name, size and category when available.
 - Without a verifier for that client, Sonarr can still remove the download,

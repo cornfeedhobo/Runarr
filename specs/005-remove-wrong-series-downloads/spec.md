@@ -1,4 +1,4 @@
-# Feature Specification: Remove wrong-series downloads
+# Feature Specification: Queue - remove downloads from the wrong series
 
 **Feature Branch** — `main` (current branch)
 
@@ -70,7 +70,7 @@ As an operator, I want to see why each blocked download was removed or kept and 
 
 ### Functional Requirements
 
-- **FR-001** — Jobs MUST offer **Remove wrong-series downloads** for one or more saved Sonarr instances using the usual name, Run Now and optional interval. Explain before saving that removal also affects the downloader and may delete downloaded files. Only manual and scheduled starts may perform cleanup. Both MUST default to preview until the operator checks **Confirm enabled**.
+- **FR-001** — Jobs MUST offer **Queue - remove downloads from the wrong series** for one or more saved Sonarr instances using the usual name, Run Now and optional interval. Explain before saving that removal also affects the downloader and may delete downloaded files. Only manual and scheduled starts may perform cleanup. Both MUST default to preview until the operator checks **Confirm enabled**.
 - **FR-002** — Runarr MUST read each selected instance's entire current queue, including unknown entries, before acting on that instance. Evaluate all rows belonging to the same downloader and download together. Only completed downloads blocked at import with a known intended series and an unambiguous downloader reference may qualify.
 - **FR-003** — The release's series name or recognized alias, season and episode number, and episode title MUST together identify the same single alternative series for every episode in the download. Verify against episode listings independent of the grab. Ignore case, punctuation and spacing. Check the intended series for alternate titles, combined segments and different episode ordering. If it also fits or any part lacks confirmation, keep the download. The grab's series ID alone cannot establish the release's actual series.
 - **FR-004** — Immediately before removal, Runarr MUST confirm that the same download, contents, intended series and blocked state still qualify. Skip changed or missing items. Apply the selected **Removal Method** once through Sonarr. Default to Remove from Download Client. Never act on a title alone.

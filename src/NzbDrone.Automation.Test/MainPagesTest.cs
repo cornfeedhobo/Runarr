@@ -20,6 +20,7 @@ namespace NzbDrone.Automation.Test
     public class MainPagesTest : AutomationTest
     {
         private const string HashFilenameJobName = "Queue - remove downloads with hash filenames";
+        private const string WrongSeriesJobName = "Queue - remove downloads from the wrong series";
         private const string SearchMissingContentJobName = "Search - missing content";
         private const string NoMatches = "No downloads matched the filename rule.";
 
@@ -165,6 +166,9 @@ namespace NzbDrone.Automation.Test
             var type = new SelectElement(_page.Find(By.Name("jobType")));
             type.SelectByValue("searchMissing");
             type.SelectByValue("removeWrongSeriesDownloads");
+            type.SelectedOption.Text.Should().Be(WrongSeriesJobName);
+            _page.Find(By.Name("name")).GetDomProperty("value").Should().Be(WrongSeriesJobName);
+            _page.Find(By.Name("name")).SendKeys(Keys.Control + "a" + Keys.Null + "Review series matches");
             driver.FindElements(By.Name("searchScope")).Should().BeEmpty();
             _page.Find(By.Name("confirmEnabled")).Selected.Should().BeFalse();
             var removal = new SelectElement(_page.Find(By.Name("removalMethod")));
@@ -180,7 +184,7 @@ namespace NzbDrone.Automation.Test
             Click("Save");
             WaitForFirstRow("Preview only");
             Click("Run Now");
-            CheckReport("1 kept", 1);
+            CheckReport("1 kept", 1, "Review series matches", WrongSeriesJobName);
             _page.Find(By.CssSelector("tbody a[aria-label='History']")).Click();
             Click("History Details");
             var summary = _page.Find(By.CssSelector("[role='dialog'] summary"));
@@ -209,7 +213,7 @@ namespace NzbDrone.Automation.Test
             new SelectElement(_page.Find(By.Name("blocklistMethod"))).SelectedOption.Text.Should().Be("Blocklist Only");
             _page.Find(By.Name("confirmEnabled")).SendKeys(Keys.Space);
             Click("Save");
-            _page.Find(By.XPath("//tr[not(contains(.,'Preview only')) and contains(.,'Remove wrong-series downloads')]"));
+            _page.Find(By.XPath($"//tr[not(contains(.,'Preview only')) and contains(.,'{WrongSeriesJobName}')]"));
             Click("Edit Job");
             _page.Find(By.Name("confirmEnabled")).Selected.Should().BeTrue();
             Click("Delete");

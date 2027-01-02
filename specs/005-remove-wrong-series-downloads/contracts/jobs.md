@@ -9,13 +9,13 @@ All routes use Runarr's existing authenticated `/api/v1` base. Preserve no-store
 ```json
 {
   "id": "removeWrongSeriesDownloads",
-  "nameKey": "JobRemoveWrongSeriesDownloads",
-  "descriptionKey": "JobRemoveWrongSeriesDownloadsHelp",
+  "nameKey": "JobQueueRemoveDownloadsFromTheWrongSeries",
+  "descriptionKey": "JobQueueRemoveDownloadsFromTheWrongSeriesHelp",
   "implementations": ["Sonarr"]
 }
 ```
 
-Display **Remove wrong-series downloads**. The visible description before Save must explain that the job sends show names to TVmaze, removes confirmed mismatches through Sonarr from the queue and downloader, and may delete downloaded files. State that without a matching NZBdav verifier the job still requests removal and reports the downloader result as unknown.
+Display **Queue - remove downloads from the wrong series**. The visible description before Save must explain that the job sends show names to TVmaze, removes confirmed mismatches through Sonarr from the queue and downloader, and may delete downloaded files. State that without a matching NZBdav verifier the job still requests removal and reports the downloader result as unknown.
 
 Example `POST /jobs` (201) or `PUT /jobs/{id}` (202) body
 

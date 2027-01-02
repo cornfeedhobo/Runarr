@@ -1,4 +1,4 @@
-# Implementation Plan: Remove wrong-series downloads
+# Implementation Plan: Queue - remove downloads from the wrong series
 
 **Branch** — `main` | **Spec Kit feature** — `005-remove-wrong-series-downloads` | **Date** — 2026-12-26 | **Input** — [Feature specification](spec.md)
 
@@ -51,7 +51,7 @@ src/
 ├── NzbDrone.Core/
 │   ├── Applications/Sonarr/SonarrSettings.cs
 │   ├── Jobs/
-│   │   ├── RemoveWrongSeriesDownloads.cs, WrongSeriesMatcher.cs
+│   │   ├── QueueRemoveDownloadsFromTheWrongSeries.cs, WrongSeriesMatcher.cs
 │   │   ├── SonarrCleanupClient.cs, TvmazeLookup.cs, NzbDavVerifier.cs
 │   │   ├── ArrQueueReader.cs, IJobHandler.cs, JobRunner.cs
 │   │   └── LatestAttempt.cs, JobHistoryRepository.cs

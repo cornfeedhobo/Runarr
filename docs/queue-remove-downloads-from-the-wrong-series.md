@@ -1,6 +1,6 @@
 [All jobs](index.html)
 
-# Remove wrong-series downloads
+# Queue - remove downloads from the wrong series
 
 **Sonarr only · Preview by default**
 
@@ -21,7 +21,7 @@ filenames with episode listings. It cannot verify the contents of the video.
 
 1. [Connect Sonarr](index.html#connect-an-app). If you use NZBdav, configure
    [downloader verification](#verify-removal-with-nzbdav) before the preview.
-2. Open **Jobs → Add Job** and choose **Remove wrong-series downloads**.
+2. Open **Jobs → Add Job** and choose **Queue - remove downloads from the wrong series**.
    Give it a **Name** and select one Sonarr instance under **Applications**.
 3. Leave **Interval (minutes)** blank. Choose the **Removal Method** and
    **Blocklist Release** settings you want to evaluate. Leave

@@ -8,10 +8,14 @@ using static NzbDrone.Core.Jobs.WrongSeriesMatcher;
 
 namespace NzbDrone.Core.Jobs
 {
-    public sealed class RemoveWrongSeriesDownloads(IHttpClient client, PendingCleanupRepository pending) : IAppJobHandler
+    public sealed class QueueRemoveDownloadsFromTheWrongSeries(IHttpClient client, PendingCleanupRepository pending) : IAppJobHandler
     {
         public const string TypeId = "removeWrongSeriesDownloads";
-        public JobType Type { get; } = new(TypeId, "JobRemoveWrongSeriesDownloads", "JobRemoveWrongSeriesDownloadsHelp", ["Sonarr"]);
+        public JobType Type { get; } = new(
+            TypeId,
+            "JobQueueRemoveDownloadsFromTheWrongSeries",
+            "JobQueueRemoveDownloadsFromTheWrongSeriesHelp",
+            ["Sonarr"]);
 
         public Task Execute(IApplicationSettings app, AppEvidence result, AppJobContext context, CancellationToken token) =>
             new Run(client, pending, (SonarrSettings)app, context, token).Execute(result);

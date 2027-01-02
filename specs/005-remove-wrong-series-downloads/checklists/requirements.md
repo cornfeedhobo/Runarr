@@ -1,10 +1,10 @@
-# Specification Quality Checklist: Remove wrong-series downloads
+# Specification Quality Checklist: Queue - remove downloads from the wrong series
 
 **Purpose** — Validate specification completeness and quality before planning.
 
 **Created** — 2026-12-26
 
-**Feature** — [Remove wrong-series downloads](../spec.md)
+**Feature** — [Queue - remove downloads from the wrong series](../spec.md)
 
 ## Content Quality
 
